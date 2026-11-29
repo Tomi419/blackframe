@@ -1,4 +1,12 @@
-# GTA 6 Clipper: iShowSpeed · Kai Cenat · Adin Ross
+# Blackframe clipping agent
+
+An AI agent that watches live gaming streams, uses Claude to pick and caption the best moments, and publishes
+approved short videos to TikTok, YouTube Shorts, Instagram Reels and X. How it works, how token use is kept down,
+and how it stays safe: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests run on every pull request.
+
+The rest of this file is the operator's guide.
+
+## GTA 6 Clipper: operator's guide
 
 The pipeline from the video, finished: **detect live → Discord alert → Streamlink records 10-minute chunks →
 laughter / chat / emoji / loudness scoring → clip with 35–45 s of build-up → approve in Discord or the
