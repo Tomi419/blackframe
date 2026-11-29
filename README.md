@@ -1,92 +1,80 @@
 # Blackframe clipping agent
 
+[![tests](https://github.com/Tomi419/blackframe/actions/workflows/tests.yml/badge.svg)](https://github.com/Tomi419/blackframe/actions/workflows/tests.yml)
+
 An AI agent that watches live gaming streams, uses Claude to pick and caption the best moments, and publishes
-approved short videos to TikTok, YouTube Shorts, Instagram Reels and X. How it works, how token use is kept down,
-and how it stays safe: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests run on every pull request.
-
-The rest of this file is the operator's guide.
-
-## GTA 6 Clipper: operator's guide
-
-The pipeline from the video, finished: **detect live → Discord alert → Streamlink records 10-minute chunks →
-laughter / chat / emoji / loudness scoring → clip with 35–45 s of build-up → approve in Discord or the
-dashboard → Post for Me posts to TikTok, Instagram Reels and YouTube Shorts.** Runs 24/7 on your M4 Pro MacBook.
-
-The full system map, build plan and test report is in the doc "GTA 6 Clipper: System Map, Build Plan & Test Report".
-
-## Daily use: the dashboard
-
-Open the **GTA6 Clipper** app (Spotlight or ~/Applications), or go to **http://localhost:8787**.
-
-| Tab | What it's for |
-|---|---|
-| Review | Each clip as a phone-shaped preview. Edit the caption, hashtags or YouTube title, then **Approve and post** or **Bin**. Keys: ← → to move, A to approve, X to bin, Space to play. |
-| Live | Who's live, on what, whether it's GTA 6 and recording, viewers, chat speed, clips made. Pause or resume a streamer. **Check now** forces a check. |
-| Posted | Account slots used today, clips waiting for a slot, and links to everything posted. |
-| Money | **Submit these links now** (campaign posts still inside their 30-minute window), **progress to each platform's payout** (followers and views against the thresholds), and the **campaigns** you've joined: add, edit, switch on or off. |
-| Tools | **Clip a past stream** (any Twitch/Kick/YouTube VOD link or file), **Post your own video**, **Send test post**, **Check connections**, **Run tests**. |
-| Settings | Review vs auto-post, posts per day, spacing, GTA-only, Claude on/off, minimum score, build-up seconds, watermark. Saved instantly. |
-| Logs | The live log. |
-
-Discord still works alongside it: ✅ / ❌ on a clip in #clips does the same as the dashboard buttons.
-
-## Making money
-
-The plan and the reasoning are in the doc "Blackframe monetisation plan". In the clipper:
-
-- **Campaigns.** Join a campaign on its own site (Content Rewards etc.), read the brief, then add it in Money →
-  Campaigns with the caption text the brief requires and switch it on. From then on that streamer's clips show a
-  campaign badge in Review, post soon after you approve them (10-minute gap instead of 35), carry the disclosure
-  and required text on the campaign's platforms, and Discord pings you in #posted with each link and a deadline.
-  Submit the link on the campaign page within 30 minutes, then press **Mark submitted**.
-- **Progress.** Every 6 hours the clipper reads each account's post views from Post for Me and shows how close each
-  platform is to its payout programme. You get one Discord ping when an account qualifies. Follower counts Post for
-  Me doesn't share can be typed in on the same tab. If a card says "no feed access", press **Allow view stats** and
-  approve it in the tab that opens.
-- **Your own videos.** Tools → Post your own video: upload a clip you made, write the on-screen headline and a few
-  words about it. It is framed 9:16, captioned, given a written caption by Claude, and sent to Review.
-
-## Terminal commands (`cd ~/gta6-clipper`)
-
-| Command | What it does |
-|---|---|
-| `./clipperctl install` | Start the 24/7 service (starts at login, restarts if it crashes) and open the dashboard |
-| `./clipperctl open` | Open the dashboard |
-| `./clipperctl status` / `logs` | Is it running, recent clips / live log |
-| `./clipperctl check` | Test every key and account |
-| `./clipperctl selftest` | Run all four test layers; output saved to ~/Documents/gta6-clipper/selftest-output.txt |
-| `./clipperctl test-post` | Real end-to-end post (private / Story) after your ✅ |
-| `./clipperctl update` | Copy the latest version from ~/Documents/gta6-clipper and install new packages |
-| `./clipperctl restart` / `stop` / `uninstall` | Service control |
-
-## Tests (the testing pyramid)
+approved short videos to TikTok, YouTube Shorts, Instagram Reels and X. It runs 24/7 as a macOS service, with a
+person approving every clip before it goes out.
 
 ```
-                 live (12)   real Twitch/Kick/YouTube/Post for Me/Discord/Claude + Mac GPU, classifier, encoder
-              e2e (1)        simulated live stream → recorded → clipped → approved in dashboard → posted → ended
-        integration (17)     real ffmpeg, recorder, SQLite, HTTP dashboard; outside services faked
-   unit (60)                 scoring, trimming, build-up, filters, settings, parsers, review rules, limits
+live check → record 10-min segments → score audio & chat → Claude judge (JSON) → render 9:16 → approve → publish
 ```
 
-Offline layers block the network and remove all keys, so tests can never post or spend credit.
+## What it does
 
-## Keep the Mac awake 24/7
-Plugged in · System Settings → Battery → Options → *Prevent automatic sleeping on power adapter when the display
-is off* · lid open (or `sudo pmset -a disablesleep 1`) · turn off auto-install of macOS updates · 30 GB+ free.
+- **Finds moments.** Watches streamers on Twitch, Kick and YouTube, records live streams in 10-minute segments and
+  scores each one on loudness, laughter, chat speed and hype words.
+- **Lets Claude judge them.** The strongest candidates go to the Claude API with a scoring rubric; it returns clip
+  boundaries, an on-screen hook, a caption and a title as structured JSON.
+- **Renders vertical clips.** FFmpeg cuts a 9:16 video; OpenCV face detection keeps the streamer's facecam and the
+  gameplay both in frame; captions are burned in word by word.
+- **Keeps a human in the loop.** Each clip goes to a Discord channel and a local dashboard for approval.
+- **Publishes safely.** Approved clips post to four platforms through the Post for Me API, within each platform's
+  daily limits, with retry rules that can never create a duplicate upload.
 
-## Files
+## AI cost and context control
+
+The Claude judge is the only paid step, so every call is budgeted. Claude Haiku screens each segment and Claude
+Sonnet re-checks only what passes; per-call context is kept lean; tokens and dollars are tracked per model per day;
+a daily budget stops spending. AI cost fell from about $20 to about $1.50 a day with the same approval rate.
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Tests
+
+About 180 automated tests in four layers, run with `pytest`:
+
+| Layer | Tests | What it covers |
+|---|---|---|
+| Unit | 141 | Scoring, clip trimming, caption rules, platform limits, retry and duplicate guards, campaign rules, structured logging |
+| Integration | 20 | Real FFmpeg, SQLite, recorder and dashboard HTTP, with outside services faked |
+| End-to-end | 1 | A simulated live stream recorded, clipped, approved and posted |
+| Live | 12 | Real Twitch, Kick, YouTube, Post for Me, Discord and Claude (run on the Mac with keys) |
+
+Offline layers block the network and remove every key, so they can never post or spend credit. GitHub Actions
+runs them on every pull request.
+
+```bash
+pip install -r requirements.txt     # needs ffmpeg on the PATH
+python -m pytest --ignore=tests/live
 ```
-clipper/app.py       orchestrator: monitor, sessions, worker, dashboard state
-clipper/platforms/   twitch.py · kick.py · youtube.py (live checks + chat)
-clipper/recorder.py  streamlink → ffmpeg 10-min chunks
-clipper/analyze.py   loudness + chat + emoji + laughter curves → peaks → Whisper → Claude judge
-clipper/sounds.py    Apple sound classifier (laughter, screams, cheers, gunfire)
-clipper/render.py    9:16 layouts, word-by-word captions, title card, VideoToolbox encoding
-clipper/notify.py    Discord bot (alerts, previews, ✅/❌) + Telegram
-clipper/poster.py    Post for Me posting with limits, campaign captions + submit pings
-clipper/money.py     campaigns, platform thresholds, view tracking
-clipper/gui.py + static/index.html   the dashboard
-clipper/jobs.py      VOD clipping, your own videos, test post, checks, self-test
-clipper/health.py    connection checks
-tests/               unit · integration · e2e · live
+
+## Running it
+
+1. Copy `.env.example` to `.env` and fill in the API keys (never commit `.env`).
+2. In `config.yaml`, set the streamers to watch and your Discord channel and user IDs.
+3. `./setup_mac.sh`, then `./clipperctl install` to start the service and open the dashboard at http://localhost:8787.
+
+Day-to-day use, commands and settings: [docs/OPERATING.md](docs/OPERATING.md).
+
+## Project layout
+
 ```
+clipper/app.py         orchestrator: live checks, sessions, workers
+clipper/platforms/     Twitch, Kick and YouTube live checks and chat
+clipper/recorder.py    Streamlink → FFmpeg 10-minute segments
+clipper/analyze.py     signal scoring, transcription, Claude judge, token budget
+clipper/render.py      9:16 layouts, captions, encoding
+clipper/framing.py     facecam detection (OpenCV YuNet)
+clipper/poster.py      publishing, platform limits, catch-up queues, duplicate guards
+clipper/notify.py      Discord bot: alerts, previews, ✅/❌ approval
+clipper/gui.py         local dashboard
+clipper/money.py       paid-campaign rules and view tracking
+clipper/logjson.py     structured JSON logging
+clipper/maintenance.py health samples, disk guard, clean-up
+tests/                 unit · integration · e2e · live
+```
+
+## How it was built
+
+Built with Claude Code: I set the requirements, reviewed and tested every change, and run and support the service.
+Changes go in through feature branches and pull requests, each with tests.
