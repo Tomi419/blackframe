@@ -93,6 +93,9 @@ def main():
         handlers.append(RotatingFileHandler(ROOT / "logs" / "clipper.log", maxBytes=20_000_000, backupCount=5))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)-9s %(message)s",
                         handlers=handlers)
+    if a.cmd == "run":                      # structured copy of the same log, one JSON object per line
+        from .logjson import json_handler
+        logging.getLogger().addHandler(json_handler(ROOT / "logs" / "clipper.jsonl"))
     cfg = Config()
     if a.cmd == "run":
         from .app import App
