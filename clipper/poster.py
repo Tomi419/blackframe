@@ -487,7 +487,8 @@ class Poster(threading.Thread):
         if not ready:
             return True
         clip = ready[0]
-        log.info("%s catch-up: posting clip %s (%d waiting)", plat, clip["id"], len(waiting))
+        log.info("%s catch-up: posting clip %s (%d waiting)", plat, clip["id"], len(waiting),
+                 extra={"event": "catch_up", "clip_id": clip["id"], "platform": plat, "waiting": len(waiting)})
         self.publish(clip, [(plat, a)])
         if (self.db.clip(clip["id"]) or {}).get("status") == "failed":
             self.db.set_clip(clip["id"], status="posted")    # it's still live everywhere else
@@ -659,7 +660,8 @@ class Poster(threading.Thread):
         for r in results:
             if not r.get("success"):
                 plat, err = plat_of.get(r.get("social_account_id"), "?"), result_error(r)
-                log.warning("clip %s failed on %s: %s", clip["id"], plat, err)
+                log.warning("clip %s failed on %s: %s", clip["id"], plat, err,
+                            extra={"event": "post_failed", "clip_id": clip["id"], "platform": plat})
                 if self.maybe_posted(plat, err):
                     found = self._find_uploaded(r.get("social_account_id"), clip)
                     if found:

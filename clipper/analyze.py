@@ -332,7 +332,10 @@ def judge_with_claude(api_key, model, ctx, candidates, use_frames, video: Path, 
     clips = data.get("clips", [])
     log.info("Claude judge: %d candidates, picked %s, skipped %s", len(candidates),
              [(c.get("candidate_id"), c.get("score")) for c in clips],
-             [(x.get("candidate_id"), str(x.get("why", ""))[:60]) for x in data.get("skipped", [])])
+             [(x.get("candidate_id"), str(x.get("why", ""))[:60]) for x in data.get("skipped", [])],
+             extra={"event": "judged", "model": model, "candidates": len(candidates), "picked": len(clips),
+                    "input_tokens": (body.get("usage") or {}).get("input_tokens"),
+                    "output_tokens": (body.get("usage") or {}).get("output_tokens")})
     return clips
 
 
