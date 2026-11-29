@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA 6 Clipper</title>
+<style>
+:root{
+  --night:#1c1838; --panel:#26204a; --panel-2:#2f2858; --line:#3d3570;
+  --text:#f3efff; --muted:#a9a0d6;
+  --pink:#ff5fa2; --amber:#ffb547; --teal:#34d8c4; --live:#ff3355;
+  --display:"Montserrat","Avenir Next",-apple-system,system-ui,sans-serif;
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --r-s:6px; --r-m:12px; --r-phone:22px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--night);color:var(--text);font:15px/1.5 var(--body)}
+a{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{font:800 19px/1.15 var(--display);margin:0 8px 22px;letter-spacing:-.01em}
+.brand small{display:block;font:500 12px var(--body);color:var(--muted);margin-top:4px;letter-spacing:0}
+nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:var(--r-s);display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-weight:500}
+nav button:hover{background:var(--panel-2);color:var(--text)}
+nav button[aria-current=page]{background:var(--panel-2);color:var(--text);box-shadow:inset 3px 0 0 var(--pink)}
+.pill{min-width:22px;padding:1px 7px;border-radius:99px;background:var(--pink);color:#1c1838;font-weight:700;font-size:12px;text-align:center}
+.pill:empty{display:none}
+.navfoot{margin-top:auto;font-size:12.5px;color:var(--muted);padding:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--live);box-shadow:0 0 0 0 rgba(255,51,85,.6);animation:pulse 1.8s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(255,51,85,0)}100%{box-shadow:0 0 0 0 rgba(255,51,85,0)}}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+main{padding:28px 34px 60px;max-width:1500px}
+h1{font:800 30px/1.1 var(--display);margin:0 0 6px;letter-spacing:-.015em}
+h2{font:700 18px var(--display);margin:30px 0 12px}
+.lead{color:var(--muted);margin:0 0 22px;max-width:70ch}
+.strip{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.chip b{font-weight:650}
+.btn{border:0;border-radius:var(--r-s);padding:9px 16px;font-weight:650;cursor:pointer;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+.btn:hover{border-color:var(--muted)}
+.btn.go{background:var(--teal);color:#0f2b28;border-color:var(--teal)}
+.btn.no{background:transparent;color:var(--text)}
+.btn.no:hover{border-color:var(--live);color:#ffb3c0}
+.btn.primary{background:var(--pink);color:#2a0d1c;border-color:var(--pink)}
+.btn:disabled{opacity:.5;cursor:default}
+/* review: the phone frames are the signature */
+.queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:26px}
+.clip{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:16px;display:flex;flex-direction:column;gap:12px}
+.clip.sel{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.clip.test{border-style:dashed}
+.phone{position:relative;aspect-ratio:9/16;width:100%;max-width:270px;margin:0 auto;border-radius:var(--r-phone);overflow:hidden;background:#000;border:6px solid #0d0b1c;box-shadow:0 0 0 1px var(--line)}
+.phone video{width:100%;height:100%;object-fit:cover;display:block}
+.score{position:absolute;top:10px;left:10px;font:800 15px var(--display);padding:3px 9px;border-radius:99px;background:rgba(28,24,56,.85)}
+.score.hi{color:var(--teal)} .score.mid{color:var(--amber)} .score.lo{color:#ffb3c0}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.meta b{color:var(--text);font-weight:650}
+.hook{font:800 16px/1.25 var(--display)}
+.why{font-size:13.5px;color:var(--muted);margin:0}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+label.f input,label.f textarea,label.f select{background:var(--night);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 10px;font-size:14px;resize:vertical}
+.actions{display:flex;gap:10px}
+.actions .btn{flex:1}
+.empty{border:1px dashed var(--line);border-radius:var(--r-m);padding:40px;text-align:center;color:var(--muted)}
+.empty h3{font:700 18px var(--display);color:var(--text);margin:0 0 6px}
+/* live */
+.streamers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+.st{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;display:flex;flex-direction:column;gap:10px}
+.st.live{border-color:rgba(255,51,85,.6)}
+.st h3{font:800 20px var(--display);margin:0;display:flex;justify-content:space-between;align-items:center}
+.st .title{font-size:14px;margin:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:0}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel-2);color:var(--muted)}
+.tag.gta{background:var(--amber);color:#2b1a00}
+.tag.rec{background:var(--live);color:#fff}
+.err{color:#ffb3c0;font-size:13px}
+.switch{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);cursor:pointer}
+.switch input{width:34px;height:20px;appearance:none;background:var(--line);border-radius:99px;position:relative;cursor:pointer;margin:0}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:left .15s}
+.switch input:checked{background:var(--teal)}
+.switch input:checked::after{left:17px}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.ok{color:var(--teal)} .bad{color:#ffb3c0}
+/* tools */
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;display:flex;flex-direction:column;gap:10px}
+.card h3{font:700 17px var(--display);margin:0}
+.card .btn{align-self:flex-start}
+.card p{margin:0;color:var(--muted);font-size:14px}
+.row3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+.row3 > *{min-width:0}
+label.f input,label.f select{min-width:0;width:100%}
+pre.log{background:#120f26;border:1px solid var(--line);border-radius:var(--r-s);padding:12px;font:12.5px/1.5 ui-monospace,Menlo,monospace;max-height:420px;overflow:auto;white-space:pre-wrap;margin:0}
+.checks li{list-style:none;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.checks{padding:0;margin:0}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.toast{position:fixed;bottom:22px;right:22px;background:var(--panel-2);border:1px solid var(--line);border-left:4px solid var(--teal);padding:12px 16px;border-radius:var(--r-s);max-width:380px;display:none}
+.toast.bad{border-left-color:var(--live)}
+.keys{font-size:12.5px;color:var(--muted)} kbd{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font:12px ui-monospace,Menlo,monospace}
+document.addEventListener("click", async e => {
+  const id = e.target.dataset && e.target.dataset.repost; if (!id) return;
+  try { const j = await api(`/api/clips/${id}/repost`, {}); toast(j.platforms.length ? `Posting #${id} again to ${j.platforms.join(", ")}` : "Nothing failed on that clip"); } catch (err) { toast(err.message, true); }
+});
+
+/* money */
+.meter{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;font-size:13.5px}
+.meter .bar{grid-column:1 / -1;height:8px;border-radius:99px;background:var(--night);overflow:hidden;border:1px solid var(--line)}
+.meter .bar i{display:block;height:100%;background:var(--amber);border-radius:99px}
+.meter .bar i.full{background:var(--teal)}
+.meter b{font-weight:650}
+.prog{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.prog .card.yes{border-color:var(--teal)}
+.inline{display:flex;gap:8px;align-items:center}
+.inline input{width:160px;background:var(--night);border:1px solid var(--line);border-radius:var(--r-s);padding:5px 8px}
+.late{color:#ffb3c0;font-weight:650}
+.soon{color:var(--amber);font-weight:650}
+.tag.camp{background:var(--teal);color:#0f2b28}
+.tag.own{background:var(--pink);color:#2a0d1c}
+.checks2{display:flex;flex-wrap:wrap;gap:6px 14px}
+.checks2 label{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--text)}
+progress{width:100%;accent-color:var(--pink)}
+[hidden]{display:none!important}
+@media (max-width:820px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.brand{width:100%;margin-bottom:8px}.navfoot{display:none}main{padding:20px 16px}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav aria-label="Sections">
+  <div class="brand">GTA 6 Clipper<small>Blackframe control room</small></div>
+  <button data-tab="review" aria-current="page">Review <span class="pill" id="n-review"></span></button>
+  <button data-tab="live">Live <span class="pill" id="n-live"></span></button>
+  <button data-tab="posted">Posted</button>
+  <button data-tab="money">Money <span class="pill" id="n-money"></span></button>
+  <button data-tab="tools">Tools</button>
+  <button data-tab="settings">Settings</button>
+  <button data-tab="logs">Logs</button>
+  <div class="navfoot" id="foot">Connecting…</div>
+</nav>
+<main>
+  <!-- REVIEW -->
+  <section id="tab-review">
+    <h1>Review clips</h1>
+    <p class="lead" id="review-lead">Watch each clip, tidy the caption, then approve it to post to TikTok, Instagram, YouTube Shorts and X.</p>
+    <div class="strip" id="review-strip"></div>
+    <p class="keys">Keyboard: <kbd>←</kbd> <kbd>→</kbd> move between clips, <kbd>A</kbd> approve, <kbd>X</kbd> bin, <kbd>Space</kbd> play or pause.</p>
+    <div class="queue" id="queue"></div>
+  </section>
+
+  <!-- LIVE -->
+  <section id="tab-live" hidden>
+    <h1>Who's live</h1>
+    <p class="lead">Checked every <span id="poll-s">45</span> seconds. Recording starts automatically when a streamer is on GTA 6.</p>
+    <div class="strip"><button class="btn" id="poll-now">Check now</button><span class="chip" id="last-poll">Last checked: never</span><span class="chip" id="worker"></span></div>
+    <div class="streamers" id="streamers"></div>
+  </section>
+
+  <!-- POSTED -->
+  <section id="tab-posted" hidden>
+    <h1>Posted and queued</h1>
+    <p class="lead">Approved clips go out as soon as an account has a free slot, within your daily limits.</p>
+    <h2>Account slots</h2>
+    <table><thead><tr><th>Account</th><th>Posts in last 24 h</th><th>Next free slot</th></tr></thead><tbody id="accounts"></tbody></table>
+    <h2>Waiting to post</h2>
+    <table><thead><tr><th>Clip</th><th>Streamer</th><th>Score</th><th>Approved</th></tr></thead><tbody id="approved"></tbody></table>
+    <h2>Posted</h2>
+    <table><thead><tr><th>Clip</th><th>Streamer</th><th>Posted</th><th>Links</th></tr></thead><tbody id="posted"></tbody></table>
+  </section>
+
+  <!-- MONEY -->
+  <section id="tab-money" hidden>
+    <h1>Money</h1>
+    <p class="lead">Campaigns pay from the first approved clip. Each platform's own payout unlocks once the account clears its thresholds, and you get a Discord ping when one does.</p>
+    <div id="submit-wrap" hidden>
+      <h2>Submit these links now</h2>
+      <p class="why">Campaigns only accept a link submitted within 30 minutes of the post going live. Submit it on the campaign page, then mark it here.</p>
+      <table><thead><tr><th>Clip</th><th>Where</th><th>Campaign</th><th>Time left</th><th></th></tr></thead><tbody id="submit"></tbody></table>
+    </div>
+    <h2>Progress to platform payouts</h2>
+    <div class="strip"><button class="btn" id="money-refresh">Refresh numbers</button><span class="chip" id="money-when">Not read yet</span><span class="chip" id="money-mix"></span></div>
+    <div class="prog" id="prog"></div>
+    <h2>Campaigns</h2>
+    <p class="why">Join a campaign on its website first, read its brief, then add it here with the caption text the brief asks for and switch it on. Clips of its streamers then post with that text and a disclosure, and you get pinged to submit each link.</p>
+    <table><thead><tr><th>Campaign</th><th>Streamers</th><th>Pays</th><th>Your submitted views</th><th>On</th><th></th></tr></thead><tbody id="camps"></tbody></table>
+    <p><button class="btn" id="camp-new">Add a campaign</button></p>
+    <form class="card" id="f-camp" hidden>
+      <h3 id="camp-title">Add a campaign</h3>
+      <input type="hidden" name="id">
+      <div class="row3">
+        <label class="f">Name<input name="name" required placeholder="Kai Cenat pool"></label>
+        <label class="f">Campaign link<input name="url" placeholder="https://contentrewards.com/…"></label>
+        <label class="f">Ends (removed automatically after this)<input name="ends" type="date"></label>
+      </div>
+      <div class="f" style="font-size:12.5px;color:var(--muted)">Streamers<div class="checks2" id="camp-streamers"></div></div>
+      <div class="f" style="font-size:12.5px;color:var(--muted)">Platforms it pays on<div class="checks2" id="camp-platforms"></div></div>
+      <div class="row3">
+        <label class="f">Disclosure at the start of the caption<input name="disclosure" placeholder="#ad"></label>
+        <label class="f">On-screen disclosure (optional)<input name="on_screen" placeholder="Paid partnership"></label>
+        <label class="f">Caption text the brief requires<input name="tags" placeholder="#kaicenat @kaicenat"></label>
+      </div>
+      <div class="row3">
+        <label class="f">Pays per 1,000 views ($, 0 for a pool)<input name="rate_per_1000" type="number" step="0.01" min="0"></label>
+        <label class="f">Pool (if it's a pool)<input name="pool" placeholder="$10,000 shared pool"></label>
+        <label class="f">Minimum views to get paid<input name="min_views" type="number" min="0"></label>
+      </div>
+      <label class="f">The brief, pasted in (Claude reads this when picking clips for the campaign)<textarea name="brief" rows="4" maxlength="2000" placeholder="What to clip, what's banned, length, anything the caption must say"></textarea></label>
+      <label class="f">Notes<textarea name="notes" rows="2"></textarea></label>
+      <label class="switch"><input type="checkbox" name="any_game"> Record this streamer outside GTA 6 while the campaign is on (never gambling)</label>
+      <label class="switch"><input type="checkbox" name="past_videos_only"> Past videos only: the brief doesn't accept live-stream clips</label>
+      <label class="f">YouTube channel to clip automatically (link or @handle, for past-video campaigns)<input name="source_channel" placeholder="https://www.youtube.com/@…"></label>
+      <label class="switch"><input type="checkbox" name="active"> Switched on: tag and post clips for this campaign</label>
+      <div class="actions"><button class="btn primary">Save campaign</button><button class="btn no" type="button" id="camp-cancel">Cancel</button><button class="btn no" type="button" id="camp-del">Delete</button></div>
+    </form>
+  </section>
+
+  <!-- TOOLS -->
+  <section id="tab-tools" hidden>
+    <h1>Tools</h1>
+    <p class="lead">Clip a past stream, send a test post, and check that every part of the pipeline works.</p>
+    <div class="tools">
+      <form class="card" id="f-analyze">
+        <h3>Clip a past stream</h3>
+        <p>Paste a Twitch, Kick or YouTube VOD link, or a file path on this Mac. Clips land in Review.</p>
+        <label class="f">Video link or file path<input name="source" required placeholder="https://www.twitch.tv/videos/… or ~/Movies/stream.mp4"></label>
+        <div class="row3">
+          <label class="f">Streamer<select name="streamer" id="analyze-streamer"></select></label>
+          <label class="f">From (optional)<input name="start" placeholder="1:02:00"></label>
+          <label class="f">To (optional)<input name="end" placeholder="1:32:00"></label>
+        </div>
+        <button class="btn primary">Find clips</button>
+      </form>
+      <form class="card" id="f-own">
+        <h3>Post your own video</h3>
+        <p>GTA 6 news, a reaction, a hot take: anything you made. It gets the 9:16 frame, your headline on screen, captions, and a written caption, then lands in Review. Your own posts are what get the accounts through YouTube's and X's originality checks.</p>
+        <label class="f">Video (up to 3 minutes)<input type="file" id="own-file" accept="video/*"></label>
+        <progress id="own-progress" max="100" value="0" hidden></progress>
+        <label class="f">Or one already uploaded<select name="file" id="own-inbox"><option value="">Choose a video…</option></select></label>
+        <label class="f">Headline on screen<input name="headline" required maxlength="80" placeholder="NEW GTA 6 CONTROVERSY"></label>
+        <label class="f">What it's about (Claude writes the caption from this)<textarea name="notes" rows="3" placeholder="A Japanese user shows how easy it is to see the code inside a sealed copy…"></textarea></label>
+        <button class="btn primary">Make it</button>
+      </form>
+      <div class="card">
+        <h3>Send a test post</h3>
+        <p>Renders a 10-second test clip, sends it to Review and #clips, and posts it when you approve: private on TikTok and YouTube, a 24-hour Story on Instagram. X is skipped because it can't post privately.</p>
+        <button class="btn" id="j-test">Send test post</button>
+      </div>
+      <div class="card">
+        <h3>Check connections</h3>
+        <p>Tests every key and account: Twitch, Kick, YouTube, Post for Me, Anthropic, Discord, and the local tools.</p>
+        <button class="btn" id="j-health">Run checks</button>
+        <ul class="checks" id="checks"></ul>
+      </div>
+      <div class="card">
+        <h3>Run the test suite</h3>
+        <p>Runs the unit, integration and end-to-end tests. Add the live tests to call the real services too.</p>
+        <label class="switch"><input type="checkbox" id="j-live"> Include live tests</label>
+        <button class="btn" id="j-self">Run tests</button>
+      </div>
+    </div>
+    <h2>Recent jobs</h2>
+    <div id="jobs"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" hidden>
+    <h1>Settings</h1>
+    <p class="lead">Changes apply straight away and are kept when the clipper restarts.</p>
+    <form id="f-settings">
+      <div class="settings">
+        <div class="card">
+          <h3>Posting</h3>
+          <label class="f">When a clip is ready<select name="posting.mode"><option value="review">Wait for my approval</option><option value="auto">Post automatically</option></select></label>
+          <label class="f">Posts per account per day<input type="number" name="posting.max_posts_per_day_per_account" min="1" max="50"></label>
+          <label class="f">Minutes between posts<input type="number" name="posting.min_minutes_between_posts" min="0" max="600"></label>
+          <label class="f">Minutes between posts for campaign clips<input type="number" name="posting.campaign_min_minutes_between_posts" min="0" max="600"></label>
+          <label class="f">Drop unposted clips after (hours)<input type="number" name="posting.drop_if_older_than_hours" min="1" max="168"></label>
+          <label class="f">Watermark on clips<input name="render.watermark" placeholder="@blackframe"></label>
+        </div>
+        <div class="card">
+          <h3>Clip picking</h3>
+          <label class="switch"><input type="checkbox" name="game_filter.enabled"> Only clip while they play GTA 6</label>
+          <label class="switch"><input type="checkbox" name="posting.gta_ignores_daily_cap"> GTA 6 clips keep posting after the daily cap</label>
+          <label class="switch"><input type="checkbox" name="analysis.llm.enabled"> Let Claude pick and caption clips</label>
+          <label class="f">Lowest score to keep (0–100)<input type="number" name="analysis.llm.min_score" min="0" max="100"></label>
+          <label class="f">Clips per 10-minute chunk<input type="number" name="analysis.max_clips_per_segment" min="1" max="5"></label>
+          <label class="f">Build-up before the moment (seconds)<input type="number" name="analysis.pre_roll_s" min="0" max="60"></label>
+          <label class="f">Check who's live every (seconds)<input type="number" name="monitor.poll_seconds" min="20" max="600"></label>
+        </div>
+        <div class="card">
+          <h3>Streamers</h3>
+          <div id="st-toggles"></div>
+        </div>
+      </div>
+      <p><button class="btn primary">Save settings</button></p>
+    </form>
+  </section>
+
+  <!-- LOGS -->
+  <section id="tab-logs" hidden>
+    <h1>Logs</h1>
+    <p class="lead">The last 300 lines from the clipper. Refreshes every 5 seconds while open.</p>
+    <pre class="log" id="logs"></pre>
+  </section>
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ago = t => { if (!t) return "never"; const s = Math.round(Date.now()/1000 - t); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s/60)} min ago` : s < 86400 ? `${Math.round(s/3600)} h ago` : new Date(t*1000).toLocaleDateString(); };
+const clock = t => t ? new Date(t*1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "";
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Clipper":"1"}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `request failed (${r.status})`);
+  return j;
+}
+function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4000); }
+
+/* tabs */
+let tab = "review";
+function show(name) {
+  tab = name;
+  $$("nav button[data-tab]").forEach(b => b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $$("main > section").forEach(s => s.hidden = s.id !== "tab-" + name);
+  refresh();
+}
+$$("nav button[data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
+
+/* state */
+let S = null;
+async function loadState() {
+  try { S = await api("/api/state"); } catch (e) { $("#foot").innerHTML = `<span class="dot"></span>Can't reach the clipper. Is it running?`; return; }
+  const live = S.streamers.filter(s => s.live).length, rec = S.streamers.filter(s => s.recording).length;
+  $("#foot").innerHTML = `<span class="dot ${live ? "on" : ""}"></span>${live ? `${live} live, ${rec} recording` : "Nobody live"}<br>${S.mode === "auto" ? "Posting automatically" : "Waiting for your approval"}${S.ai ? "" : "<br>Claude key missing"}`;
+  $("#n-review").textContent = (S.counts.pending_review || 0) + (S.counts.test_pending || 0) || "";
+  $("#n-live").textContent = live || "";
+  $("#poll-s").textContent = S.settings["monitor.poll_seconds"];
+}
+
+/* review */
+let clips = [], sel = 0;
+function scoreClass(s) { return s >= 80 ? "hi" : s >= 65 ? "mid" : "lo"; }
+async function loadReview(keepFocus) {
+  const fresh = await api("/api/clips?status=pending_review,test_pending&limit=60");
+  if (keepFocus && JSON.stringify(fresh.map(c => c.id)) === JSON.stringify(clips.map(c => c.id))) return;
+  clips = fresh; sel = Math.min(sel, Math.max(clips.length - 1, 0));
+  $("#review-strip").innerHTML = S ? `<span class="chip"><b>${clips.length}</b> waiting</span><span class="chip"><b>${S.counts.approved || 0}</b> queued to post</span><span class="chip"><b>${S.posted_24h}</b> posted in 24 h</span>` : "";
+  if (!clips.length) {
+    const live = S && S.streamers.some(s => s.recording);
+    $("#queue").innerHTML = `<div class="empty"><h3>Nothing to review</h3>${live ? "A stream is recording. New clips arrive about every 10 minutes." : "When a streamer goes live on GTA 6, clips arrive here about every 10 minutes. To try it now, use Tools → Clip a past stream."}</div>`;
+    return;
+  }
+  $("#queue").innerHTML = clips.map((c, i) => `
+    <article class="clip ${i === sel ? "sel" : ""} ${c.status === "test_pending" ? "test" : ""}" data-i="${i}" data-id="${c.id}">
+      <div class="phone"><video src="${esc(c.preview_url)}" preload="metadata" controls playsinline></video><span class="score ${scoreClass(c.score)}">${Math.round(c.score)}</span></div>
+      <div class="meta"><span><b>${esc(c.streamer)}</b>, ${Math.round(c.duration || 0)} s</span><span>Clip ${c.id}, ${ago(c.created_at)}</span></div>
+      ${c.campaign_hint ? `<div class="strip" style="margin:0"><span class="tag camp">Campaign: ${esc(c.campaign_hint)}</span></div>` : c.kind === "original" ? `<div class="strip" style="margin:0"><span class="tag own">Your video</span></div>` : ""}
+      <div class="hook">${esc(c.hook)}</div>
+      ${c.status === "test_pending" ? `<p class="why">Test post. Approving posts it privately on TikTok and YouTube and as an Instagram Story.</p>` : c.reason ? `<p class="why">${esc(c.reason)}</p>` : ""}
+      <label class="f">Caption<textarea rows="2" data-k="caption">${esc(c.caption)}</textarea></label>
+      <label class="f">Hashtags<input data-k="hashtags" value="${esc((c.hashtags || []).join(" "))}"></label>
+      <label class="f">YouTube title<input data-k="yt_title" maxlength="100" value="${esc(c.yt_title)}"></label>
+      <div class="actions"><button class="btn go" data-act="approve">Approve and post</button><button class="btn no" data-act="reject">Bin</button></div>
+    </article>`).join("");
+}
+async function saveEdits(card) {
+  const body = {}; card.querySelectorAll("[data-k]").forEach(el => body[el.dataset.k] = el.value);
+  await api(`/api/clips/${card.dataset.id}/edit`, body);
+}
+async function decide(card, act) {
+  card.querySelectorAll("button").forEach(b => b.disabled = true);
+  try {
+    if (act === "approve") await saveEdits(card);
+    await api(`/api/clips/${card.dataset.id}/${act}`, {});
+    toast(act === "approve" ? `Clip #${card.dataset.id} approved. It posts at the next free slot.` : `Clip #${card.dataset.id} binned.`);
+    clips.splice(+card.dataset.i, 1); await loadState(); await loadReview();
+  } catch (e) { toast(e.message, true); card.querySelectorAll("button").forEach(b => b.disabled = false); }
+}
+$("#queue").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"), card = e.target.closest(".clip");
+  if (card) { sel = +card.dataset.i; $$(".clip").forEach((c, i) => c.classList.toggle("sel", i === sel)); }
+  if (b) decide(card, b.dataset.act);
+});
+$("#queue").addEventListener("change", e => { const card = e.target.closest(".clip"); if (card && e.target.dataset.k) saveEdits(card).then(() => toast("Saved")).catch(err => toast(err.message, true)); });
+document.addEventListener("keydown", e => {
+  if (tab !== "review" || e.target.closest("input,textarea,select") || e.metaKey || e.ctrlKey) return;
+  const cards = $$(".clip"); if (!cards.length) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { sel = Math.max(0, Math.min(cards.length - 1, sel + (e.key === "ArrowRight" ? 1 : -1))); cards.forEach((c, i) => c.classList.toggle("sel", i === sel)); cards[sel].scrollIntoView({block:"nearest", behavior:"smooth"}); e.preventDefault(); }
+  else if (e.key === "a" || e.key === "A") decide(cards[sel], "approve");
+  else if (e.key === "x" || e.key === "X") decide(cards[sel], "reject");
+  else if (e.key === " ") { const v = cards[sel].querySelector("video"); v.paused ? v.play() : v.pause(); e.preventDefault(); }
+});
+
+/* live */
+function renderLive() {
+  if (!S) return;
+  $("#last-poll").textContent = "Last checked: " + ago(S.last_poll);
+  $("#worker").textContent = S.processing ? `Finding clips in ${S.processing}` : S.queue ? `${S.queue} chunk(s) waiting for analysis` : "Clip finder idle";
+  $("#streamers").innerHTML = S.streamers.map(s => `
+    <article class="st ${s.live ? "live" : ""}">
+      <h3><span><span class="dot ${s.live ? "on" : ""}"></span>${esc(s.name)}</span>
+        <label class="switch" title="Watch this streamer"><input type="checkbox" data-st="${esc(s.name)}" ${s.enabled ? "checked" : ""}> ${s.enabled ? "Watching" : "Paused"}</label></h3>
+      ${s.live ? `<p class="title"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || "Untitled stream")}</a></p>
+        <div class="strip" style="margin:0">${s.is_gta ? `<span class="tag gta">GTA 6</span>` : `<span class="tag">${esc(s.category || "Not GTA 6")}</span>`}${s.recording ? `<span class="tag rec">Recording</span>` : ""}</div>
+        <dl class="kv"><dt>Platform</dt><dd>${esc(s.platform)}</dd><dt>Viewers</dt><dd>${(s.viewers || 0).toLocaleString()}</dd><dt>Live for</dt><dd>${ago(s.since).replace(" ago","")}</dd><dt>Chat messages</dt><dd>${s.chat_msgs.toLocaleString()}</dd><dt>Clips this stream</dt><dd>${s.clips_made}</dd></dl>`
+      : `<dl class="kv">${Object.entries(s.handles).map(([p, h]) => `<dt>${esc(p)}</dt><dd>${esc(h)}</dd>`).join("")}</dl><p class="why">${s.enabled ? "Offline" : "Paused: not being checked"}</p>`}
+      ${s.error ? `<p class="err">Last check failed: ${esc(s.error)}</p>` : ""}
+    </article>`).join("");
+}
+$("#streamers").addEventListener("change", async e => {
+  const n = e.target.dataset.st; if (!n) return;
+  try { await api("/api/settings", {"streamers.enabled": {[n]: e.target.checked}}); toast(`${n} ${e.target.checked ? "is being watched" : "is paused"}`); await loadState(); renderLive(); } catch (err) { toast(err.message, true); }
+});
+$("#poll-now").onclick = async () => { await api("/api/poll", {}); toast("Checking now…"); setTimeout(() => loadState().then(renderLive), 4000); };
+
+/* posted */
+async function loadPosted() {
+  const [acc, appr, posted] = await Promise.all([api("/api/accounts"), api("/api/clips?status=approved,posting&limit=50"), api("/api/clips?status=posted,failed&limit=50")]);
+  $("#accounts").innerHTML = acc.length ? acc.map(a => `<tr><td>${esc(a.platform)} @${esc(a.username)}</td><td>${a.posts_24h} of ${a.limit}</td><td>${a.next_slot == null ? "Daily limit reached" : a.next_slot <= Date.now()/1000 + 5 ? "Now" : clock(a.next_slot)}</td></tr>`).join("") : `<tr><td colspan="3">No posting accounts loaded yet. Run Tools → Check connections.</td></tr>`;
+  $("#approved").innerHTML = appr.length ? appr.map(c => `<tr><td>#${c.id} ${esc(c.hook)}</td><td>${esc(c.streamer)}</td><td>${Math.round(c.score)}</td><td>${ago(c.created_at)}</td></tr>`).join("") : `<tr><td colspan="4">Nothing waiting. Approved clips appear here until they post.</td></tr>`;
+  $("#posted").innerHTML = posted.length ? posted.map(c => `<tr><td>#${c.id} ${esc(c.hook)}</td><td>${esc(c.streamer)}</td><td>${ago(c.posted_at)}</td><td>${c.status === "failed" ? `<span class="bad">Failed</span>` : c.posts.map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.platform)}</a>` : `<span class="${p.ok ? "" : "bad"}">${esc(p.platform)}${p.ok ? " (processing)" : ": " + esc(p.error)}</span>`).join(", ")}${c.posts.some(p => !p.ok && p.error !== "pending") || (c.status === "posted" && new Set(c.posts.map(p => p.platform)).size < (S && S.platforms ? S.platforms.length : 4)) ? ` <button class="btn" data-repost="${c.id}">Post where it's missing</button>` : ""}</td></tr>`).join("") : `<tr><td colspan="4">Nothing posted yet.</td></tr>`;
+}
+
+/* money */
+const PLAT = {tiktok:"TikTok", instagram:"Instagram", youtube:"YouTube", x:"X"};
+const num = n => n == null ? "–" : Number(n).toLocaleString();
+let M = null;
+function meter(label, now, need, pct) {
+  return `<div class="meter"><span>${label}</span><span><b>${num(now)}</b> of ${num(need)}</span><div class="bar"><i class="${pct >= 100 ? "full" : ""}" style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div></div>`;
+}
+function left(deadline) {
+  const s = Math.round(deadline - Date.now()/1000);
+  if (s <= 0) return `<span class="late">Window closed</span>`;
+  return `<span class="${s < 600 ? "late" : "soon"}">${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}</span>`;
+}
+async function loadMoney() {
+  M = await api("/api/money");
+  $("#money-when").textContent = M.refreshed_at ? "Numbers from " + ago(M.refreshed_at) : "Numbers not read yet";
+  $("#money-mix").innerHTML = `Last 30 days: <b>${M.originals_30d}</b> own videos, <b>${M.clips_30d}</b> stream clips`;
+  const open = M.submit.filter(p => !p.late);
+  $("#n-money").textContent = open.length || "";
+  $("#submit-wrap").hidden = !M.submit.length;
+  $("#submit").innerHTML = M.submit.map(p => `<tr><td>#${p.clip_id} ${esc(p.hook)}</td><td>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(PLAT[p.platform] || p.platform)}</a>` : esc(PLAT[p.platform] || p.platform) + " (processing)"}</td><td>${(p.campaigns || []).map(c => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)).join("<br>")}</td><td>${left(p.deadline)}</td><td class="inline">${p.url ? `<button class="btn" data-copy="${esc(p.url)}">Copy link</button>` : ""}<button class="btn go" data-sub="${p.id}">Mark submitted</button></td></tr>`).join("");
+  $("#prog").innerHTML = M.platforms.map(r => {
+    const editable = r.programme && r.followers_source !== "auto";
+    return `<article class="card ${r.eligible ? "yes" : ""}">
+      <h3>${esc(PLAT[r.platform])}${r.programme ? `: ${esc(r.programme)}` : ""}</h3>
+      ${r.programme ? meter(r.followers_label[0].toUpperCase() + r.followers_label.slice(1), r.followers_now, r.followers, r.followers_pct)
+        + meter(r.views_label[0].toUpperCase() + r.views_label.slice(1), r.views_now, r.views, r.views_pct) : ""}
+      ${r.programme ? `<p><b>${r.eligible ? "Qualifies now: apply in the app" : "Not there yet"}</b></p>` : ""}
+      <p>${esc(r.note)}</p>
+      ${editable ? `<div class="inline"><input type="number" min="0" data-fol="${r.platform}" value="${r.followers_source === "you" ? r.followers_now : ""}" placeholder="${esc(r.followers_label)}" aria-label="${esc(PLAT[r.platform])} ${esc(r.followers_label)}"><button class="btn" data-folsave="${r.platform}">Save</button></div><p class="why">Post for Me doesn't share this count, so type it in from the app.</p>` : ""}
+      ${r.error ? `<p class="err">${esc(r.error)}</p>` : ""}
+      ${/feed access/.test(r.error || "") ? `<button class="btn" data-feedlink="${r.platform}">Allow view stats for ${esc(PLAT[r.platform])}</button>` : ""}
+    </article>`;
+  }).join("");
+  $("#camps").innerHTML = M.campaigns.length ? M.campaigns.map(c => `<tr>
+      <td>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${c.notes ? `<br><span class="why">${esc(c.notes)}</span>` : ""}</td>
+      <td>${esc(c.streamers.join(", "))}<br><span class="why">${esc(c.platforms.map(p => PLAT[p] || p).join(", "))}${c.past_videos_only ? (c.source_channel ? " · clips new uploads automatically" : " · past videos only, no channel set") : c.any_game !== false ? " · any game" : " · GTA 6 only"}${c.brief ? "" : " · no brief yet"}</span></td>
+      <td>${c.rate_per_1000 ? `$${c.rate_per_1000.toFixed(2)} per 1,000 views` : esc(c.pool || "–")}${c.min_views ? `<br><span class="why">Needs ${num(c.min_views)} views to pay</span>` : ""}</td>
+      <td>${num(c.submitted_views)} from ${c.submitted} links${c.estimate != null ? `<br><span class="why">About $${c.estimate.toFixed(2)}</span>` : ""}${c.min_reached === false ? `<br><span class="why">Below the minimum so far</span>` : ""}</td>
+      <td><label class="switch"><input type="checkbox" data-camp-on="${esc(c.id)}" ${c.active ? "checked" : ""}> ${c.live ? "On" : c.active ? "Ended" : "Off"}</label></td>
+      <td><button class="btn" data-camp-edit="${esc(c.id)}">Edit</button></td></tr>`).join("") : `<tr><td colspan="6">No campaigns yet.</td></tr>`;
+}
+function campForm(c) {
+  const f = $("#f-camp"); f.hidden = false;
+  $("#camp-title").textContent = c ? `Edit ${c.name}` : "Add a campaign";
+  $("#camp-del").hidden = !c;
+  c = c || {platforms:["tiktok","instagram","youtube"], streamers:[], disclosure:"#ad", active:true, any_game:true};
+  ["id","name","url","ends","disclosure","on_screen","tags","rate_per_1000","pool","min_views","notes","brief","source_channel"].forEach(k => f.elements[k].value = c[k] ?? "");
+  f.elements.active.checked = !!c.active;
+  f.elements.any_game.checked = c.any_game !== false;
+  f.elements.past_videos_only.checked = !!c.past_videos_only;
+  $("#camp-streamers").innerHTML = M.streamers.map(n => `<label><input type="checkbox" value="${esc(n)}" ${c.streamers.includes(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  $("#camp-platforms").innerHTML = Object.entries(PLAT).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${c.platforms.includes(k) ? "checked" : ""}> ${v}</label>`).join("");
+  f.scrollIntoView({behavior:"smooth", block:"start"});
+}
+$("#camp-new").onclick = () => campForm(null);
+$("#camp-cancel").onclick = () => $("#f-camp").hidden = true;
+$("#camp-del").onclick = async () => {
+  const id = $("#f-camp").elements.id.value; if (!id || !confirm("Delete this campaign? Posts already made keep their links.")) return;
+  try { await api(`/api/campaigns/${encodeURIComponent(id)}/delete`, {}); $("#f-camp").hidden = true; toast("Campaign deleted"); loadMoney(); } catch (e) { toast(e.message, true); }
+};
+$("#f-camp").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, body = Object.fromEntries(new FormData(f));
+  body.active = f.elements.active.checked;
+  body.any_game = f.elements.any_game.checked;
+  body.past_videos_only = f.elements.past_videos_only.checked;
+  body.streamers = $$("#camp-streamers input:checked").map(i => i.value);
+  body.platforms = $$("#camp-platforms input:checked").map(i => i.value);
+  try { await api("/api/campaigns", body); f.hidden = true; toast("Campaign saved"); loadMoney(); } catch (err) { toast(err.message, true); }
+};
+$("#tab-money").addEventListener("click", async e => {
+  const t = e.target;
+  try {
+    if (t.dataset.copy) { await navigator.clipboard.writeText(t.dataset.copy); toast("Link copied"); }
+    else if (t.dataset.sub) { await api(`/api/posts/${t.dataset.sub}/submitted`, {submitted:true}); toast("Marked submitted"); loadMoney(); }
+    else if (t.dataset.campEdit) campForm(M.campaigns.find(c => c.id === t.dataset.campEdit));
+    else if (t.dataset.folsave) { const p = t.dataset.folsave; await api("/api/money/followers", {[p]: $(`[data-fol="${p}"]`).value}); toast("Saved"); loadMoney(); }
+    else if (t.dataset.feedlink) { const j = await api("/api/money/feed-link", {platform: t.dataset.feedlink}); window.open(j.url, "_blank", "noopener"); toast("Sign in and allow access in the new tab, then press Refresh numbers."); }
+    else if (t.id === "money-refresh") { await api("/api/money/refresh", {}); toast("Reading views from each account. This takes a minute."); setTimeout(loadMoney, 30000); }
+  } catch (err) { toast(err.message, true); }
+});
+$("#tab-money").addEventListener("change", async e => {
+  const id = e.target.dataset.campOn; if (!id) return;
+  const c = M.campaigns.find(x => x.id === id);
+  try { await api("/api/campaigns", {...c, active: e.target.checked}); toast(`${c.name} ${e.target.checked ? "switched on" : "switched off"}`); loadMoney(); } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+});
+
+/* your own video */
+async function loadInbox(pick) {
+  const files = await api("/api/inbox");
+  $("#own-inbox").innerHTML = `<option value="">Choose a video…</option>` + files.map(f => `<option ${f.name === pick ? "selected" : ""}>${esc(f.name)}</option>`).join("");
+}
+$("#own-file").onchange = () => {
+  const file = $("#own-file").files[0]; if (!file) return;
+  const bar = $("#own-progress"); bar.hidden = false; bar.value = 0;
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
+  x.setRequestHeader("X-Clipper", "1");
+  x.upload.onprogress = ev => { if (ev.lengthComputable) bar.value = 100 * ev.loaded / ev.total; };
+  x.onload = async () => { bar.hidden = true; const j = JSON.parse(x.responseText || "{}"); if (x.status >= 400) return toast(j.error || "Upload failed", true); toast(`Uploaded ${j.name}`); await loadInbox(j.name); };
+  x.onerror = () => { bar.hidden = true; toast("Upload failed", true); };
+  x.send(file);
+};
+$("#f-own").onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); startJob({kind:"original", file:f.get("file"), headline:f.get("headline"), notes:f.get("notes")}, "Your video"); };
+
+/* tools + jobs */
+function renderJobs(list) {
+  $("#jobs").innerHTML = list.length ? list.map(j => `<div class="card" style="margin-bottom:12px"><h3>${esc(j.title)} <span class="tag ${j.status === "failed" ? "rec" : j.status === "done" ? "" : "gta"}">${j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</span></h3><pre class="log">${esc(j.lines.join("\n"))}</pre></div>`).join("") : `<div class="empty">No jobs yet.</div>`;
+  const h = list.find(j => j.kind === "health" && j.result);
+  if (h) $("#checks").innerHTML = h.result.map(r => `<li><span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓" : "✕"}</span> <b>${esc(r.name)}</b> ${esc(r.detail)}${!r.ok && r.fix ? `<br><span class="why">${esc(r.fix)}</span>` : ""}</li>`).join("");
+}
+async function loadJobs() { renderJobs(await api("/api/jobs")); }
+async function startJob(body, label) { try { await api("/api/jobs", body); toast(`${label} started`); loadJobs(); } catch (e) { toast(e.message, true); } }
+$("#f-analyze").onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); startJob({kind:"analyze", ...Object.fromEntries(f)}, "Finding clips"); };
+$("#j-test").onclick = () => startJob({kind:"test_post"}, "Test post");
+$("#j-health").onclick = () => startJob({kind:"health"}, "Checks");
+$("#j-self").onclick = () => startJob({kind:"selftest", live:$("#j-live").checked}, "Test suite");
+
+/* settings */
+function fillSettings() {
+  if (!S) return;
+  const st = S.settings, f = $("#f-settings");
+  Object.entries(st).forEach(([k, v]) => { const el = f.elements[k]; if (!el) return; el.type === "checkbox" ? el.checked = !!v : el.value = v ?? ""; });
+  $("#st-toggles").innerHTML = Object.entries(st["streamers.enabled"]).map(([n, on]) => `<label class="switch" style="margin:8px 0"><input type="checkbox" data-name="${esc(n)}" ${on ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  $("#analyze-streamer").innerHTML = Object.keys(st["streamers.enabled"]).map(n => `<option>${esc(n)}</option>`).join("");
+}
+$("#f-settings").onsubmit = async e => {
+  e.preventDefault();
+  const body = {}; [...e.target.elements].forEach(el => { if (!el.name) return; body[el.name] = el.type === "checkbox" ? el.checked : el.value; });
+  body["streamers.enabled"] = Object.fromEntries($$("#st-toggles input").map(i => [i.dataset.name, i.checked]));
+  try { await api("/api/settings", body); toast("Settings saved"); await loadState(); fillSettings(); } catch (err) { toast(err.message, true); }
+};
+
+/* loop */
+async function refresh(soft) {
+  await loadState();
+  try {
+    if (tab === "review") await loadReview(soft);
+    if (tab === "live") renderLive();
+    if (tab === "posted") await loadPosted();
+    if (tab === "tools") { if (!soft) { fillSettings(); loadInbox($("#own-inbox").value); } await loadJobs(); }
+    const typing = document.activeElement && document.activeElement.closest("#tab-money input, #tab-money textarea");
+    if (tab === "money" && !(soft && (!$("#f-camp").hidden || typing))) await loadMoney();
+    if (tab === "settings" && !soft) fillSettings();
+    if (tab === "logs") { const l = await api("/api/logs?n=300"); const p = $("#logs"); const end = p.scrollTop + p.clientHeight >= p.scrollHeight - 20; p.textContent = l.join("\n") || "No log yet."; if (end) p.scrollTop = p.scrollHeight; }
+  } catch (e) { /* shown in footer */ }
+}
+refresh().then(fillSettings);
+setInterval(() => refresh(true), 5000);
+</script>
+</body>
+</html>

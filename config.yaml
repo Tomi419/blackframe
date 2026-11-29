@@ -1,0 +1,173 @@
+# ─────────────────────────────────────────────────────────────
+#  GTA 6 Clipper — main config
+#  Secrets live in .env, everything else lives here.
+# ─────────────────────────────────────────────────────────────
+
+# Streamers to watch. Each one is checked on every platform listed;
+# whichever platform is live gets recorded.
+streamers:
+  - name: iShowSpeed
+    youtube: "@IShowSpeed"          # handle or UC... channel id
+    kick: ""                        # add "ishowspeed" if he multistreams to Kick
+    twitch: ""
+    hashtags: ["#ishowspeed", "#speed"]
+    layout: auto                    # auto (finds the facecam: cam on top, gameplay below) | fit | split | center
+    facecam: null                   # [x, y, w, h] as fractions of the frame, used by layout=split
+  - name: Kai Cenat
+    twitch: "kaicenat"
+    youtube: ""
+    kick: ""
+    hashtags: ["#kaicenat", "#kai"]
+    layout: auto
+    facecam: null
+  - name: Adin Ross
+    kick: "adinross"
+    twitch: ""
+    youtube: ""
+    hashtags: ["#adinross", "#adin"]
+    layout: auto
+    facecam: null
+  - name: StableRonaldo
+    twitch: "stableronaldo"
+    kick: ""
+    youtube: ""
+    hashtags: ["#stableronaldo", "#ronaldo"]
+    layout: auto
+    facecam: null
+  - name: Lacy
+    twitch: "lacy"
+    kick: ""                        # he only uses Kick for gambling streams, so it's left off
+    youtube: ""
+    hashtags: ["#lacy", "#faze"]
+    layout: auto
+    facecam: null
+  # The rest of CORE (added 17 Nov 2026 for the CORE and Jason campaigns; Adapt and Silky removed 22 Nov: 0 approved of 34 clips)
+  - name: JasonTheWeen
+    twitch: "jasontheween"
+    kick: ""
+    youtube: ""
+    hashtags: ["#jasontheween", "#core"]
+    layout: auto
+    facecam: null
+  - name: Marlon
+    twitch: "marlon"
+    kick: ""
+    youtube: ""
+    hashtags: ["#marlon", "#core"]
+    layout: auto
+    facecam: null
+
+# Only record/clip while the stream is on one of these games.
+# Leave the list empty to clip EVERYTHING they stream.
+game_filter:
+  enabled: true                     # false = clip EVERYTHING they stream (dashboard toggle)
+  # Twitch/Kick category names (case-insensitive substring match)
+  categories: ["Grand Theft Auto VI", "GTA VI", "GTA 6"]
+  # Regex checked against the stream title (YouTube has no category in its API)
+  title_regex: '\b(gta\s*-?\s*(6|vi)|grand\s+theft\s+auto\s+(6|vi))\b'
+
+monitor:
+  poll_seconds: 45                  # how often to check who is live
+  notify_on_any_live: true          # Discord ping when they go live on ANY game
+  notify_on_game_switch: true       # extra ping when they switch to GTA 6
+
+recorder:
+  segment_seconds: 600              # 10-minute chunks → analysed as soon as each closes
+  quality: "720p60,720p,best"       # 720p is plenty for 9:16 shorts and keeps CPU/disk sane
+  keep_raw_segments: false          # delete raw .ts after it's analysed
+  twitch_disable_ads: true
+
+analysis:
+  max_clips_per_segment: 2
+  min_clip_seconds: 15
+  max_clip_seconds: 75              # TikTok Creator Rewards only counts videos over 1 minute
+  pre_roll_s: 40                    # start each clip 35–45 s before the peak so the build-up is in it
+  candidates_per_segment: 6         # peaks sent to the AI judge
+  chat_reaction_delay_s: 6          # chat reacts a few seconds after the moment
+  min_separation_s: 45              # don't pick two moments closer than this
+  # Signals: loudness · chat speed · hype words/emojis · laughter/screams/cheers (Apple classifier)
+  weights: {audio: 0.30, chat: 0.30, keywords: 0.10, laughter: 0.30}
+  sound_classifier: true            # macOS built-in: laughter, screaming, cheering, gunfire, explosions
+  hype_keywords: ["kekw", "lul", "omegalul", "lmao", "lmfao", "💀", "😂", "🤣", "w", "ww", "www",
+                  "clip", "clip it", "clip that", "no way", "nah", "bro", "?????", "pog", "poggers",
+                  "holy", "insane", "bruh", "aura", "fanum", "speed", "sewey", "siuuu"]
+  # Speech-to-text. On Apple Silicon (your M4 Pro) it uses mlx-whisper on the GPU;
+  # elsewhere faster-whisper on CPU/CUDA.
+  whisper_backend: "auto"           # auto | mlx | faster
+  whisper_model_mlx: "mlx-community/whisper-large-v3-turbo"
+  whisper_model: "small.en"         # faster-whisper model (non-Mac)
+  whisper_device: "auto"            # auto | cpu | cuda  (faster-whisper only)
+  llm:
+    enabled: true                   # needs ANTHROPIC_API_KEY
+    model: "claude-haiku-5-5"       # screens every 10-min chunk: $0.10 / $0.50 per million tokens
+    final_model: "claude-sonnet-5-5"   # re-checks only the moments Haiku passes and writes their captions ("" = off)
+    screen_margin: 4                # Haiku picks scoring min_score-4 or more go to the re-check
+    daily_budget_usd: 1.00          # past this the Sonnet re-check stops for the day (Haiku's picks are used)
+    hard_stop_multiple: 2.0         # past 2x the budget no AI judging at all until midnight (Discord warns you)
+    anthropic_version: "2023-06-01"
+    use_frames: true                # sends 2 small frames per candidate so the judge sees the gameplay
+    min_score: 70                   # clips the judge scores below this are dropped (you rejected most under 70)
+
+render:
+  width: 1080
+  height: 1920
+  font: "Montserrat ExtraBold"      # setup_mac.sh installs Montserrat; falls back to Arial Black
+  encoder: "auto"                   # auto = Apple VideoToolbox hardware encoder on Mac, libx264 elsewhere
+  videotoolbox_bitrate: "8M"
+  caption_words_per_chunk: 3
+  caption_highlight_rgb: [255, 229, 0]   # colour of the word being spoken (yellow)
+  hook_seconds: 3.5                 # big title card at the top for the first N seconds
+  watermark: ""                     # e.g. "@gta6clipsdaily" — small text, helps with reposts
+  crf: 20
+  preset: "veryfast"
+
+discord:
+  # Channel IDs in "Clipping System Server" (the bot token lives in .env)
+  live_alerts_channel: "YOUR_LIVE_ALERTS_CHANNEL_ID"
+  clips_channel: "YOUR_CLIPS_CHANNEL_ID"     # every clip lands here; in review mode react ✅ / ❌
+  posted_channel: "YOUR_POSTED_CHANNEL_ID"
+  approver_user_ids: ["YOUR_DISCORD_USER_ID"]
+  ping_on_live: "@here"                     # or "<@&ROLE_ID>" or "" for no ping
+
+posting:
+  mode: review                      # auto = post as soon as rendered · review = approve in Discord first
+  platforms: [tiktok, instagram, youtube, x]
+  # Leave empty to auto-use every connected Post for Me account for each platform
+  account_ids: {tiktok: [], instagram: [], youtube: [], x: []}
+  max_posts_per_day_per_account: 6
+  min_minutes_between_posts: 35
+  gta_ignores_daily_cap: true       # GTA 6 clips still post after the daily cap is reached (gap still applies)
+  youtube_max_uploads_per_day: 10   # YouTube's own limit for this channel; extra clips wait in a YouTube backlog
+  # Each platform's own API posting limit per rolling 24h. A clip that can't go somewhere yet posts everywhere
+  # else and catches up there later (GTA 6 first). TikTok's is about 15; YouTube's is set by the line above.
+  # Instagram 6: it now takes clip pages that post lots of other people's content out of recommendations, so
+  # only the best 6 a day go there (GTA 6 first); the rest wait for room. Every clip still posts everywhere else.
+  platform_daily_limits: {tiktok: 15, instagram: 6, x: 50}
+  campaign_min_minutes_between_posts: 10   # campaign clips go out soon after you approve them (see money:)
+  disclosure_seconds: 3             # how long a campaign's on-screen disclosure shows at the start
+  x_max_seconds: 140                # X won't take longer videos without Premium; longer posts skip X
+  drop_if_older_than_hours: 12      # stale hype clips aren't worth posting
+  tiktok: {privacy_status: public, allow_comment: true, allow_duet: true, allow_stitch: true}
+  instagram: {placement: reels, share_to_feed: true}
+  youtube: {privacy_status: public, made_for_kids: false}
+  x: {}                             # caption is cut to X's 280-character limit automatically
+  base_hashtags: ["#gta6", "#gtavi", "#gaming", "#streamer"]   # #gta tags only go on GTA clips; each platform keeps its own number
+
+money:                            # campaigns + progress toward platform payouts (dashboard: Money)
+  refresh_hours: 6                  # how often to read each account's post views from Post for Me
+  # Campaigns you've joined live in data/campaigns.json and are edited in the dashboard's Money tab.
+
+maintenance:                      # keeps the Mac healthy (see clipper/maintenance.py)
+  sample_minutes: 60                # how often to record the Mac's health
+  low_disk_gb: 30                   # warn below this much free space
+  stop_recording_below_gb: 8        # pause recording below this, so the disk never fills up
+  delete_posted_videos: true        # delete a clip's video + preview within an hour of it reaching every platform (links are kept)
+  binned_clip_days: 1               # delete videos of binned/expired clips after this many days
+  scratch_days: 2                   # delete caption frames, VOD downloads and test renders after this
+
+gui:
+  host: "127.0.0.1"                 # dashboard only reachable from this Mac
+  port: 8787                        # open http://localhost:8787
+
+paths:
+  data_dir: "./data"

@@ -1,0 +1,17 @@
+pyyaml>=6.0
+python-dotenv>=1.0
+requests>=2.31
+numpy>=1.26
+pillow>=10.1
+opencv-python-headless>=4.8      # finds the facecam so clips show the whole face (model: clipper/models/yunet.onnx)
+websockets>=12.0
+streamlink>=7.0
+yt-dlp[default]>=2026.10.26   # [default] brings yt-dlp-ejs, YouTube's challenge solver
+# speech-to-text: Apple GPU on M-series Macs, CPU/CUDA elsewhere
+mlx-whisper>=0.4; sys_platform == "darwin" and platform_machine == "arm64"
+faster-whisper>=1.1; sys_platform != "darwin"
+# laughter / scream / cheer detection with Apple's built-in sound classifier
+pyobjc-framework-SoundAnalysis>=10.0; sys_platform == "darwin"
+pyobjc-framework-CoreMedia>=10.0; sys_platform == "darwin"
+# test suite (./clipperctl selftest)
+pytest>=8.0

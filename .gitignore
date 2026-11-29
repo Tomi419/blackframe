@@ -1,0 +1,11 @@
+# secrets
+.env
+# runtime data, recordings, logs
+data/
+logs/
+*.log
+*-output.txt
+# python
+__pycache__/
+.pytest_cache/
+.venv/

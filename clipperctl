@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Control the clipper's background service (macOS launchd).
+#   ./clipperctl install | uninstall | start | stop | restart | status | logs | check | test FILE "Streamer"
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+LABEL="com.gta6clipper"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
+PY="$DIR/.venv/bin/python"
+
+write_plist() {
+  mkdir -p "$HOME/Library/LaunchAgents" "$DIR/logs"
+  cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <!-- caffeinate -is keeps the Mac from idle-sleeping while the clipper runs -->
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/caffeinate</string><string>-is</string>
+    <string>$PY</string><string>-m</string><string>clipper</string><string>run</string>
+  </array>
+  <key>WorkingDirectory</key><string>$DIR</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>$DIR/.venv/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>PYTHONUNBUFFERED</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>$DIR/logs/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>$DIR/logs/launchd.err.log</string>
+</dict></plist>
+EOF
+}
+
+case "${1:-}" in
+  install)   OUT="$HOME/Documents/gta6-clipper/install-output.txt"
+             { write_plist; launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; sleep 1
+             echo "== starting service"
+             launchctl bootstrap "$DOMAIN" "$PLIST" 2>&1 || { echo "bootstrap refused, trying load -w"; launchctl load -w "$PLIST" 2>&1; }
+             launchctl kickstart "$DOMAIN/$LABEL" 2>&1 || true
+             echo "== waiting for the dashboard"; up=no
+             for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8787/ && { up=yes; break; }; sleep 2; done
+             launchctl print "$DOMAIN/$LABEL" 2>&1 | grep -E "state =|pid =|last exit" || echo "service not loaded"
+             echo "dashboard up: $up"
+             echo "== Claude key"
+             KEY=$(grep '^ANTHROPIC_API_KEY=' "$DIR/.env" | cut -d= -f2-)
+             curl -s -m 30 https://api.anthropic.com/v1/messages -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" -d '{"model":"claude-sonnet-5-5","max_tokens":5,"messages":[{"role":"user","content":"ok"}]}' | head -c 300; echo
+             echo "== last log lines"; tail -n 20 "$DIR/logs/launchd.err.log" "$DIR/logs/clipper.log" 2>/dev/null || echo "(no logs yet)"
+             if [ "$up" = yes ]; then open "http://localhost:8787"; fi; } 2>&1 | tee "$OUT" ;;
+  uninstall) launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; rm -f "$PLIST"; echo "Removed." ;;
+  start)     launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null || launchctl kickstart "$DOMAIN/$LABEL"; echo started ;;
+  stop)      launchctl bootout "$DOMAIN/$LABEL" && echo stopped ;;
+  restart)   launchctl kickstart -k "$DOMAIN/$LABEL" && echo restarted ;;
+  status)    { launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|pid =|last exit" || echo "not running"
+               cd "$DIR" && "$PY" -m clipper status; tail -n 40 "$DIR/logs/clipper.log" 2>/dev/null; } \
+               2>&1 | tee "$HOME/Documents/gta6-clipper/status-output.txt" ;;
+  logs)      tail -n 100 -f "$DIR/logs/clipper.log" ;;
+  check)     cd "$DIR" && "$PY" -m clipper check 2>&1 | tee "$HOME/Documents/gta6-clipper/check-output.txt" ;;
+  test)      cd "$DIR" && "$PY" -m clipper test-clip "$2" --streamer "${3:-Kai Cenat}" ;;
+  transcribe) cd "$DIR" && "$PY" -m clipper transcribe "$2" ;;
+  test-post) cd "$DIR" && "$PY" -m clipper test-post 2>&1 | tee "$HOME/Documents/gta6-clipper/test-post-output.txt" ;;
+  update)    rsync -a --exclude .venv --exclude data --exclude logs "$HOME/Documents/gta6-clipper/" "$DIR/"
+             "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
+             "$DIR/.venv/bin/pip" install -q -U yt-dlp            # YouTube changes often; keep the downloader current
+             command -v deno >/dev/null || { command -v brew >/dev/null && brew install deno; }   # yt-dlp needs it for YouTube
+             launchctl kickstart -k "$DOMAIN/$LABEL" 2>/dev/null && echo "updated and restarted" || echo "updated" ;;
+  selftest)  shift; cd "$DIR" && "$PY" -m clipper selftest "$@" 2>&1 | tee "$HOME/Documents/gta6-clipper/selftest-output.txt" ;;
+  open)      open "http://localhost:8787" ;;
+  *) echo "usage: ./clipperctl install|uninstall|start|stop|restart|status|logs|check|test FILE \"Streamer\"|transcribe FILE|test-post|update|open|selftest"; exit 1 ;;
+esac
