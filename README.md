@@ -1,4 +1,4 @@
-# GTA 6 Clipper: iShowSpeed · Kai Cenat · Adin Ross
+# GTA 6 Clipper
 
 The pipeline from the video, finished: **detect live → Discord alert → Streamlink records 10-minute chunks →
 laughter / chat / emoji / loudness scoring → clip with 35–45 s of build-up → approve in Discord or the
