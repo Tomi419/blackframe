@@ -1,4 +1,4 @@
-"""Stage 5: choosing clips: trim rules, 35-45 s build-up, AI judge contract, heuristic fallback."""
+"""Choosing clips from a long video: trim rules, build-up, the AI judge, the fallback without AI."""
 import json
 import types
 
@@ -8,6 +8,9 @@ import clipper.analyze as an
 from clipper.analyze import SegmentAnalyzer, judge_with_claude, words_to_lines
 
 
+CTX = {"brand": "Blackframe", "about": "cooking and habits", "title": "t", "notes": "the useful tips"}
+
+
 @pytest.fixture
 def analyzer(cfg):
     return SegmentAnalyzer(cfg)
@@ -15,7 +18,7 @@ def analyzer(cfg):
 
 def cand(peak, words=()):
     return {"id": 1, "peak": peak, "win_s": max(0, peak - 48), "win_e": peak + 22, "words": list(words),
-            "audio_z": 3.0, "chat_mult": 2.0, "laugh": 0.8, "action": 0.1, "excite": 2.5, "chat_sample": []}
+            "audio_z": 3.0, "laugh": 0.8, "action": 0.1, "excite": 2.5}
 
 
 def test_clamp_extends_short_clips_to_minimum(analyzer):
@@ -41,16 +44,15 @@ def test_clamp_stays_inside_segment(analyzer):
 
 def test_heuristic_includes_build_up_and_skips_weak_peaks(analyzer):
     strong, weak = cand(200), dict(cand(400), id=2, excite=0.5)
-    picks = analyzer._heuristic([strong, weak], {"streamer": "Kai Cenat"})
+    picks = analyzer._heuristic([strong, weak], CTX)
     assert [p["candidate_id"] for p in picks] == [1]
-    assert picks[0]["start"] == 200 - analyzer.a["pre_roll_s"]          # 35-45 s build-up
-    assert 35 <= analyzer.a["pre_roll_s"] <= 45
+    assert picks[0]["start"] == 200 - analyzer.a["pre_roll_s"]
 
 
 def test_judge_sends_signals_and_build_up_rule_and_parses_fenced_json(monkeypatch, tmp_path):
     sent = {}
     reply = {"clips": [{"candidate_id": 1, "start": 60, "end": 100, "score": 88, "hook": "H", "caption": "c",
-                        "hashtags": ["#gta6"], "yt_title": "t", "reason": "r"}]}
+                        "hashtags": ["#tip"], "yt_title": "t", "reason": "r"}]}
 
     def fake_post(url, headers=None, json=None, timeout=None):
         sent.update(url=url, headers=headers, body=json)
@@ -58,20 +60,19 @@ def test_judge_sends_signals_and_build_up_rule_and_parses_fenced_json(monkeypatc
                                      json=lambda: {"content": [{"type": "text",
                                                                 "text": "```json\n" + _dumps(reply) + "\n```"}]})
     monkeypatch.setattr(an.requests, "post", fake_post)
-    ctx = {"streamer": "Kai Cenat", "game": "GTA 6", "title": "day 1", "max_clips": 2, "min_len": 15,
-           "max_len": 65, "pre_roll": 40}
+    ctx = dict(CTX, max_clips=2, min_len=15, max_len=65, pre_roll=25, min_score=70)
     out = judge_with_claude("k", "claude-opus-5-5", ctx, [cand(100, [{"w": "bro", "s": 90, "e": 90.3}])],
                             False, tmp_path / "x.ts", "2023-06-01")
     assert out == reply["clips"]
     text = " ".join(b["text"] for b in sent["body"]["messages"][0]["content"] if b["type"] == "text")
-    assert "BUILD-UP" in text and "40s" in text and "laughter/scream 80%" in text and "bro" in text
+    assert "BUILD-UP" in text and "25s" in text and "laughter/cheering 80%" in text and "bro" in text
     assert sent["headers"]["x-api-key"] == "k" and sent["body"]["model"] == "claude-opus-5-5"
 
 
 def test_judge_returns_empty_when_reply_has_no_json(monkeypatch, tmp_path):
     monkeypatch.setattr(an.requests, "post", lambda *a, **k: types.SimpleNamespace(
         raise_for_status=lambda: None, json=lambda: {"content": [{"type": "text", "text": "nothing good"}]}))
-    ctx = {"streamer": "x", "game": "g", "title": "t", "max_clips": 1, "min_len": 15, "max_len": 65, "pre_roll": 40}
+    ctx = dict(CTX, max_clips=1, min_len=15, max_len=65, pre_roll=25, min_score=70)
     assert judge_with_claude("k", "m", ctx, [cand(100)], False, tmp_path / "x.ts") == []
 
 
@@ -105,8 +106,7 @@ def test_judge_is_told_the_bar_sends_two_small_frames_and_tracks_tokens(tmp_path
                     "usage": {"input_tokens": 5000, "output_tokens": 120}}
     monkeypatch.setattr(an.requests, "post", lambda *a, **k: (sent.update(k["json"]), R())[1])
     monkeypatch.setattr(an, "USAGE_FILE", tmp_path / "llm_usage.json")
-    ctx = {"streamer": "Lacy", "game": "GTA 6", "title": "t", "max_clips": 2, "min_len": 20, "max_len": 90,
-           "pre_roll": 40, "min_score": 70}
+    ctx = dict(CTX, max_clips=2, min_len=20, max_len=90, pre_roll=25, min_score=70)
     an.judge_with_claude("k", "m", ctx, [cand(10), cand(15)], True, video)
     content = sent["messages"][0]["content"]
     assert "score 70 or more" in content[0]["text"]
@@ -128,7 +128,7 @@ def _two_stage(analyzer, monkeypatch, tmp_path, haiku_scores, sonnet_score=80):
         return [{"candidate_id": c["id"], "score": sonnet_score, "start": 0, "end": 30, "hook": "H"} for c in cands]
     monkeypatch.setattr(an, "judge_with_claude", fake)
     monkeypatch.setattr(an, "USAGE_FILE", tmp_path / "llm_usage.json")
-    analyzer.api_key = "k"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     return calls
 
 
@@ -136,7 +136,7 @@ def test_haiku_screens_everything_and_sonnet_rechecks_only_what_passed(analyzer,
     analyzer.cfg.update_settings({"analysis.llm.min_score": 69})
     cands = [dict(cand(100 + i * 50), id=i) for i in range(1, 7)]
     calls = _two_stage(analyzer, monkeypatch, tmp_path, {2: 72, 4: 66, 5: 50})
-    picks = analyzer._judge(cands, {"streamer": "Lacy", "game": "GTA 6", "title": "t"}, tmp_path / "v.ts")
+    picks = analyzer._judge(cands, CTX, tmp_path / "v.ts")
     assert calls[0] == ("claude-haiku-5-5", [1, 2, 3, 4, 5, 6])
     assert calls[1] == ("claude-sonnet-5-5", [2, 4])               # 72 and 66 (within the 4-point margin)
     assert [p["candidate_id"] for p in picks] == [2, 4]
@@ -145,7 +145,7 @@ def test_haiku_screens_everything_and_sonnet_rechecks_only_what_passed(analyzer,
 def test_no_sonnet_call_when_haiku_finds_nothing(analyzer, monkeypatch, tmp_path):
     cands = [dict(cand(100), id=1)]
     calls = _two_stage(analyzer, monkeypatch, tmp_path, {1: 40})
-    assert analyzer._judge(cands, {"streamer": "L", "game": "GTA 6", "title": "t"}, tmp_path / "v.ts") == []
+    assert analyzer._judge(cands, CTX, tmp_path / "v.ts") == []
     assert [m for m, _ in calls] == ["claude-haiku-5-5"]
 
 
@@ -154,7 +154,7 @@ def test_daily_budget_stops_the_recheck_then_all_judging(analyzer, monkeypatch, 
     analyzer.cfg.update_settings({"analysis.llm.daily_budget_usd": 0.05})
     cands = [dict(cand(100), id=1)]
     calls = _two_stage(analyzer, monkeypatch, tmp_path, {1: 75}, sonnet_score=77)
-    ctx = {"streamer": "L", "game": "GTA 6", "title": "t"}
+    ctx = CTX
     analyzer._judge(cands, ctx, tmp_path / "v.ts")              # haiku + sonnet: 0.0013 + 0.026
     analyzer._judge(cands, ctx, tmp_path / "v.ts")              # spent 0.0273 < 0.05: still re-checked
     assert an.spent_today() > 0.05
@@ -175,6 +175,6 @@ def test_api_failure_skips_the_chunk_instead_of_unjudged_clips(analyzer, monkeyp
     def boom(*a, **k):
         raise RuntimeError("credit balance too low")
     monkeypatch.setattr(an, "judge_with_claude", boom)
-    analyzer.api_key = "k"
-    assert analyzer._judge([dict(cand(100), id=1)], {"streamer": "L", "game": "GTA 6", "title": "t"},
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    assert analyzer._judge([dict(cand(100), id=1)], CTX,
                            tmp_path / "v.ts") == []

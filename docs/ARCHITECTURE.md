@@ -1,57 +1,59 @@
-# Blackframe clipping agent: architecture
+# Blackframe: architecture
 
-An always-on Python service that turns live gaming streams into short vertical videos and publishes them to
-TikTok, YouTube Shorts, Instagram Reels and X, with a person approving every clip first.
+One Python process on a Mac, kept running by launchd. It holds the dashboard, the background jobs and the poster.
+State is SQLite plus JSON files in `data/`, which is never committed.
 
-## Pipeline
+The live-stream clipping agent this grew from is documented on the
+[`clipping-agent`](https://github.com/Tomi419/blackframe/blob/clipping-agent/docs/ARCHITECTURE.md) branch.
 
-```
-live check ──► record 10-min segments ──► score signals ──► Claude judge ──► render 9:16 ──► human approval ──► publish
-(Twitch, Kick,   (Streamlink)             (audio, laughter,   (rubric, JSON)   (FFmpeg,        (Discord ✅ or      (Post for Me API,
- YouTube APIs)                             chat speed, hype)                    OpenCV facecam) local dashboard)    4 platforms)
-```
+## Modules
 
-| Stage | Module | What it does |
-|---|---|---|
-| Live detection | `clipper/platforms/` | Polls Twitch Helix, Kick and the YouTube Data API; a quota-free page probe with an API fallback for YouTube. |
-| Recording | `clipper/recorder.py` | Streamlink records each live stream in 10-minute segments; live chat is read over WebSocket/IRC/API. |
-| Signals | `clipper/analyze.py`, `clipper/sounds.py` | Loudness, laughter/cheer detection, chat speed and hype words pick up to 6 candidate moments per segment. |
-| AI judge | `clipper/analyze.py` | Claude scores candidates against a rubric and returns clip boundaries, hook, caption and title as JSON. |
-| Rendering | `clipper/render.py`, `clipper/framing.py` | FFmpeg cuts and renders 9:16; YuNet face detection keeps the facecam and gameplay in frame; burned-in captions. |
-| Review | `clipper/gui.py`, `clipper/notify.py` | Local dashboard (localhost only) and a Discord bot; nothing is published without approval. |
-| Publishing | `clipper/poster.py` | Posts through the Post for Me API within each platform's daily limits, with spacing, catch-up queues and duplicate guards. |
-| Campaigns and money | `clipper/money.py` | Applies paid-campaign rules (hashtags, disclosure, platforms) and tracks views toward payout thresholds. |
-| Operations | `clipper/maintenance.py`, `clipper/health.py`, `clipper/logjson.py` | Hourly health samples, disk guard, clean-up, crash recovery, text and JSON logs. |
+| Module | What it does |
+|---|---|
+| `clipper/app.py` | Starts everything and reloads settings when they change |
+| `clipper/studio.py` | AI video projects: script, scenes, voice, and building the finished video |
+| `clipper/higgsfield.py` | Drives the Higgsfield command line tool: prices, jobs, sign-in |
+| `clipper/analyze.py` | Finds moments in long videos, Claude judge, caption writing, token budget |
+| `clipper/sounds.py` | Laughter and cheer detection (macOS sound classifier) |
+| `clipper/render.py` | 9:16 layouts, word-by-word captions, encoding |
+| `clipper/posts.py` | What each platform accepts, and the exact text and labels it gets |
+| `clipper/poster.py` | Schedule, queue, limits, catch-up, duplicate guards, Post for Me API |
+| `clipper/jobs.py` | Background jobs: imports, cutting long videos, reformatting |
+| `clipper/gui.py` | Local dashboard and its JSON API |
+| `clipper/notify.py` | Discord alerts and ✅/❌ approval |
+| `clipper/money.py` | Views and progress towards payout programmes |
+| `clipper/maintenance.py`, `health.py`, `logjson.py` | Health samples, clean-up, connection checks, JSON logs |
 
-## Context and token management
+## Making a video
 
-The judge is the only paid step, so its context is budgeted:
+1. **Plan.** One Haiku call returns the script, scene descriptions and post text as JSON.
+2. **Quote.** Each missing scene is priced. Scenes already being made cost nothing more.
+3. **Approve and make.** The price is checked again before anything is created. If it is above the approved amount or
+   the balance, nothing is made. Each scene's recipe is fixed at that point, so a later edit can't change what was
+   approved.
+4. **Collect.** Two scenes are made at a time. The job ID is saved immediately, so work resumes after a restart. One
+   scene failing doesn't lose the others.
+5. **Build.** FFmpeg renders each scene to the same 9:16 format and joins them with a macOS voice and timed captions.
+   The result is saved as a draft.
 
-- **Two-stage routing.** Claude Haiku screens every segment; Claude Sonnet re-checks only the moments that pass and
-  writes their captions. About 1 segment in 4 reaches Sonnet.
-- **Smaller context per call.** Each candidate carries two 448-pixel frames, its transcript lines and a 20-message
-  chat sample, instead of three larger frames and 25 messages. The prompt states the score bar, so the model writes
-  full captions only for moments that will be kept.
-- **Bounded output.** Skipped moments get a reason of at most 6 words; output is JSON with one retry if it is malformed.
-- **Spend control.** Tokens and dollars are recorded per model per day in `data/llm_usage.json`. Past the daily
-  budget the re-check stops; past twice the budget, judging stops until midnight and Discord is told.
+## Token and cost control
 
-Result: AI cost fell from about $20 a day to about $1.40–$1.65 a day (Nov 2026), with the approval rate unchanged.
+- **Two-stage routing.** When a long video is cut, Haiku screens every moment and Sonnet re-checks only those that pass.
+- **Small context.** Each candidate carries its transcript and two small frames. Long videos are read in 10-minute
+  pieces, with a cap on pieces per video.
+- **Daily budget.** Past it the re-check stops; past twice it, Claude calls stop until midnight.
+- **Failure means skip.** If the judge is unavailable, the piece is skipped, so unjudged clips don't reach review.
 
 ## Reliability and safety
 
-- **Idempotent publishing.** A YouTube error that can arrive after a successful upload is never retried. Before
-  every upload the clipper checks for the same clip or title on the channel. At most 3 attempts per clip per platform.
-- **Platform limits.** Daily caps per platform stay under each API's own limit; extra clips post elsewhere at once
-  and catch up later, best first.
-- **Secrets.** All keys live in `.env` (never committed; see `.env.example`). Stored API responses have access
-  tokens scrubbed, the JSON log masks keys, and the dashboard listens on localhost only.
-- **Recovery.** On restart, posts in flight get their results collected and half-posted clips are requeued.
+- **No blind retries.** Some YouTube errors arrive after the upload has succeeded. Only errors that prove nothing was
+  uploaded are retried, and the channel is checked for the same video first.
+- **Partial failure.** If one platform is full or fails, the post still goes to the others and that one catches up.
+- **Local dashboard.** It binds to 127.0.0.1, needs a custom header on writes to block cross-site requests, and checks
+  the Host header to block DNS rebinding.
+- **Secrets.** Keys live in `.env`. Tokens are scrubbed from stored API responses and masked in the JSON log.
 
-## Development process
+## Known limits
 
-- Built with Claude Code: requirements and review by the owner, AI-generated changes checked against tests before release.
-- About 180 automated tests (`pytest`): unit, integration (real FFmpeg/SQLite, fake services), end-to-end on a
-  simulated stream, plus live tests run on the Mac. Every production fix adds a regression test.
-- Changes go in through feature branches and pull requests; GitHub Actions runs the offline suite on every PR.
-- Releases: `./clipperctl update` syncs the code, installs dependencies and restarts the launchd service.
+- Voices, the sound classifier and the background service need macOS.
+- It is a single process for a single user, by design.

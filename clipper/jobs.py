@@ -1,9 +1,8 @@
-"""Background jobs the dashboard (and CLI) can start: analyse a VOD/file, post your own video, test post,
-health check, self-test."""
+"""Background jobs the dashboard starts: import from a link, cut a long video into clips, format a post,
+test post, connection checks, self-test."""
 from __future__ import annotations
 
 import itertools
-import json
 import logging
 import re
 import subprocess
@@ -12,17 +11,82 @@ import threading
 import time
 import traceback
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import requests
 
-from .config import ROOT, Streamer
-from .money import campaign_ctx
+from .analyze import brand_ctx, load_audio, transcribe
+from .config import ROOT
+from .posts import MEDIA_EXT, VIDEO_EXT, describe_media, split_tags
+from .render import ENDING, add_ending, clean, render_clip
 
 # YouTube makes downloaders solve a JavaScript challenge: Deno runs it, and this lets yt-dlp fetch the
 # solver script it needs (it is also installed with the yt-dlp-ejs package).
 YTDLP_EXTRA = ["--remote-components", "ejs:github"]
 
 log = logging.getLogger("jobs")
+MAX_BYTES = 2_000_000_000
+
+
+def free_name(folder: Path, name: str) -> Path:
+    """A path in `folder` for `name`, made safe and never overwriting what's there."""
+    p = Path(name)
+    stem = re.sub(r"[^\w\-]+", "_", p.stem).strip("_")[:60] or "file"
+    dest, i = folder / f"{stem}{p.suffix.lower()}", 1
+    while dest.exists():
+        i += 1
+        dest = folder / f"{stem}_{i}{p.suffix.lower()}"
+    return dest
+
+
+def download(url: str, folder: Path, say=lambda t: None) -> Path:
+    """Save the photo or video behind a link: a direct file link (what AI video tools give you) as it is, any
+    other page through yt-dlp."""
+    if not re.match(r"https?://", url):
+        raise ValueError("paste a link that starts with https://")
+    types = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm", "image/jpeg": ".jpg",
+             "image/png": ".png", "image/webp": ".webp"}
+    try:
+        with requests.get(url, stream=True, timeout=30) as r:
+            r.raise_for_status()
+            name = Path(unquote(urlparse(url).path)).name
+            ext = Path(name).suffix.lower()
+            kind = r.headers.get("Content-Type", "").split(";")[0].strip().lower()
+            if ext not in MEDIA_EXT or kind.startswith("text/"):
+                ext = types.get(kind, "")
+            if ext:
+                dest = free_name(folder, (Path(name).stem or "download") + ext)
+                tmp, size = dest.with_name(dest.name + ".part"), 0
+                say(f"downloading {dest.name}")
+                try:
+                    with tmp.open("wb") as f:
+                        for chunk in r.iter_content(1 << 20):
+                            size += len(chunk)
+                            if size > MAX_BYTES:
+                                raise ValueError("that file is over 2 GB")
+                            f.write(chunk)
+                    tmp.replace(dest)
+                finally:
+                    tmp.unlink(missing_ok=True)
+                return dest
+    except requests.RequestException as e:
+        log.info("not a direct file link (%s), trying yt-dlp", e)
+    say("reading the page for a video")
+    tag = f"dl{int(time.time())}"
+    r = subprocess.run([sys.executable, "-m", "yt_dlp", *YTDLP_EXTRA, "-q", "--no-playlist", "--no-part",
+                        "--restrict-filenames", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
+                        "--merge-output-format", "mp4", "-o", str(folder / f".{tag}.%(ext)s"),
+                        "--print", "after_move:title", "--", url], capture_output=True, text=True)
+    got = [f for f in folder.glob(f".{tag}.*") if f.suffix.lower() in VIDEO_EXT]
+    if r.returncode or not got:
+        for f in folder.glob(f".{tag}.*"):
+            f.unlink(missing_ok=True)
+        why = (r.stderr or r.stdout or "no video found there").strip().splitlines()
+        raise RuntimeError(f"download failed: {why[-1][:300] if why else 'no video found there'}")
+    title = (r.stdout.strip().splitlines() or ["download"])[-1]
+    dest = free_name(folder, title.replace(".", " ").replace("/", " ") + got[0].suffix)
+    got[0].replace(dest)
+    return dest
 
 
 class Job:
@@ -47,11 +111,10 @@ class JobManager:
         self.app, self.jobs = app, {}
         self.lock = threading.Lock()
 
-    def start(self, kind: str, title: str, fn, *args) -> Job:
+    def start(self, kind: str, title: str, fn, *args, exclusive: bool = True) -> Job:
         with self.lock:
-            busy = [j for j in self.jobs.values() if j.kind == kind and j.status == "running"]
-            if busy:
-                return busy[0]
+            if exclusive and any(j.kind == kind and j.status == "running" for j in self.jobs.values()):
+                raise ValueError("one of these is already running: wait for it to finish")
             job = Job(kind, title)
             self.jobs[job.id] = job
 
@@ -73,80 +136,110 @@ class JobManager:
         return [j.view() for j in sorted(self.jobs.values(), key=lambda j: -j.id)][:30]
 
     # ── job bodies ──
-    def analyze_source(self, job: Job, source: str, streamer_name: str, start: str = "", end: str = "",
-                       cleanup: bool = False, campaign_id: str = "", source_note: str = ""):
-        """Clip a past stream: a local file path or any URL yt-dlp understands (Twitch/Kick/YouTube VOD)."""
+    def import_link(self, job: Job, url: str) -> dict:
+        f = download(url, self.app.cfg.library, job.say)
+        try:
+            info = describe_media(f)
+        except ValueError:
+            f.unlink(missing_ok=True)
+            raise
+        job.say(f"saved to your library: {f.name} ({info['kind']})")
+        return {"name": f.name}
+
+    def cut(self, job: Job, file: str, notes: str = "", options: dict | None = None, layout: str = "fit"):
+        """Cut a long video of yours into shorts: each good moment becomes a 9:16 draft with a headline and
+        word-by-word captions."""
         app, cfg = self.app, self.app.cfg
-        s = next((x for x in cfg.streamers if x.name == streamer_name), None) or Streamer(name=streamer_name or "VOD")
-        work = cfg.data_dir / "jobs" / f"job{job.id}-{time.strftime('%Y%m%d-%H%M%S')}"   # never another job's
+        a, src = cfg["analysis"], Path(file)
+        info = describe_media(src)
+        if info["kind"] != "video" or info["duration"] < 30:
+            raise ValueError("pick a video of 30 seconds or longer")
+        work = cfg.data_dir / "jobs" / f"job{job.id}-{time.strftime('%Y%m%d-%H%M%S')}"
         work.mkdir(parents=True, exist_ok=True)
-        if source.startswith(("http://", "https://")):
-            job.say(f"downloading {source} {('(' + start + ' to ' + end + ')') if start or end else ''}")
-            cmd = [sys.executable, "-m", "yt_dlp", *YTDLP_EXTRA, "-q", "--no-part", "-f", "best[height<=720]/best",
-                   "-o", str(work / "src.%(ext)s"), source]
-            if start or end:
-                cmd[3:3] = ["--download-sections", f"*{start or '0'}-{end or 'inf'}"]
-            r = subprocess.run(cmd, capture_output=True, text=True)
-            if r.returncode != 0:
-                why = (r.stderr or r.stdout or "").strip().splitlines()
-                err = (r.stderr or "").lower()
-                tip = (" Fix: brew install deno" if "no supported javascript runtime" in err else
-                       " Fix: ./clipperctl update (updates the YouTube downloader)" if "challenge" in err else "")
-                raise RuntimeError(f"download failed: {' | '.join(why[-3:])[:400]}{tip}")
-            src = next(work.glob("src.*"))
-        else:
-            src = Path(source).expanduser()
-            if not src.exists():
-                raise FileNotFoundError(source)
-            if start or end:
-                job.say(f"cutting {start or 'start'} to {end or 'end'}")
-                cut = work / "src.mp4"
-                subprocess.run(["ffmpeg", "-y", "-v", "error", *(["-ss", start] if start else []),
-                                *(["-to", end] if end else []), "-i", str(src), "-c", "copy", str(cut)], check=True)
-                src = cut
-        title = Path(source).name
-        if source.startswith(("http://", "https://")):
-            r = subprocess.run([sys.executable, "-m", "yt_dlp", *YTDLP_EXTRA, "--skip-download", "--print", "title", source],
-                               capture_output=True, text=True)
-            title = r.stdout.strip() or title
-            job.say(f"stream title: {title}")
-        seg_len = cfg["recorder"]["segment_seconds"]
-        job.say(f"splitting into {seg_len // 60}-minute chunks")
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
-                        "-c", "copy", "-f", "segment", "-segment_time", str(seg_len), "-reset_timestamps", "1",
-                        str(work / "chunk_%03d.ts")], check=True)
-        chunks = sorted(work.glob("chunk_*.ts"))
-        made = []
-        sid = app.db.start_session(s.name, "vod", source[:200], Path(source).name[:200], "VOD")
-        for i, ch in enumerate(chunks, 1):
-            job.say(f"analysing chunk {i}/{len(chunks)}")
-            seg_start = time.time()
-            picks = app.analyzer.analyze(ch, seg_start, [], {
-                "streamer": s.name, "title": title,
-                "game": "whatever game is on screen (a past stream; no live chat data, judge on audio, "
-                        "transcript and frames)",
-                "campaign": "\n".join(x for x in (source_note, campaign_ctx(
-                    ([app.campaigns.get(campaign_id)] if campaign_id and app.campaigns.get(campaign_id) else [])
-                    + [c for c in app.campaigns.live_for(s.name) if c["id"] != campaign_id])) if x)})
-            for p in picks:
-                if campaign_id:          # a watched channel's campaign takes every clip of its videos
-                    said = p.get("campaigns") if isinstance(p.get("campaigns"), list) else []
-                    p["campaigns"] = [campaign_id] + [x for x in said if x != campaign_id]
-                clip = app.make_clip(s, sid, "vod", ch, seg_start, p)
-                made.append(clip["id"])
-                job.say(f"clip #{clip['id']}: {clip['hook']} (score {clip['score']:.0f})")
-        app.db.end_session(sid)
-        if cleanup:                     # automatic jobs: drop the download now rather than after 2 days
+        job.say(f"{info['duration'] / 60:.0f}-minute video: splitting it up")
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0", "-c", "copy",
+                        "-f", "segment", "-segment_time", str(a["chunk_seconds"]), "-reset_timestamps", "1",
+                        str(work / "chunk_%03d.mkv")], capture_output=True, text=True)
+        if r.returncode:
+            raise ValueError("this video couldn't be split up" + (
+                ": it has no sound, and moments are found by listening" if "matches no streams" in r.stderr
+                else f": {r.stderr.strip()[-200:]}"))
+        chunks = sorted(work.glob("chunk_*.mkv"))
+        if len(chunks) > a["max_chunks_per_video"]:
+            job.say(f"only looking at the first {a['max_chunks_per_video']} of {len(chunks)} parts, to keep AI cost low")
+            chunks = chunks[: a["max_chunks_per_video"]]
+        made, sid = [], app.db.start_session("Blackframe", "cut", src.name[:200], src.stem[:200], "")
+        ctx = {**brand_ctx(cfg), "title": src.stem.replace("_", " "), "notes": notes[:800] or "(nothing given)"}
+        try:
+            for i, ch in enumerate(chunks):
+                job.say(f"finding moments in part {i + 1} of {len(chunks)}")
+                for p in app.analyzer.analyze(ch, ctx):
+                    clip = self._draft(sid, ch, i * a["chunk_seconds"], p, options or {}, layout)
+                    made.append(clip["id"])
+                    job.say(f"draft #{clip['id']}: {clip['hook'] or clip['caption']} (score {clip['score']:.0f})")
+        finally:
+            app.db.end_session(sid)
             for f in work.iterdir():
                 f.unlink(missing_ok=True)
-        job.say(f"done: {len(made)} clips sent to review")
+        job.say(f"done: {len(made)} drafts" if made else "done: nothing scored high enough. A lower minimum score "
+                                                         "in Settings lets more through.")
         return {"clips": made}
 
-    def original(self, job: Job, file: str, headline: str, notes: str = ""):
-        """Your own video (news, commentary, a reaction): 9:16 + headline card + captions, then into Review.
-        Original posts are what get the accounts through YouTube's and X's originality checks."""
-        app, cfg = self.app, self.app.cfg
-        return make_original(cfg, app.db, app.n, app.analyzer.a, job.say, Path(file), headline, notes)
+    def _draft(self, sid: int, src: Path, offset: float, p: dict, options: dict, layout: str) -> dict:
+        app, cfg, d = self.app, self.app.cfg, self.app.cfg.data_dir
+        name = f"cut{sid}_{int(offset + p['start']):06d}_end"
+        out, prev = d / "clips" / f"{name}.mp4", d / "previews" / f"{name}_preview.mp4"
+        hook = clean(p.get("hook", ""))
+        render_clip(src, p["start"], p["end"], p["words"], hook, layout, cfg["render"], out, prev, d / "work",
+                    ENDING)
+        review = cfg["posting"]["mode"] == "review"
+        cid = app.db.add_clip(session_id=sid, streamer="Blackframe", platform="cut", kind="cut",
+                              wall_start=offset + p["start"], duration=p["end"] - p["start"], file=str(out),
+                              preview=str(prev), media=[describe_media(out)], score=float(p.get("score", 0)), hook=hook,
+                              caption=clean(p.get("caption", "")), hashtags=split_tags(p.get("hashtags", [])),
+                              yt_title=clean(p.get("yt_title", ""))[:95], reason=p.get("reason", ""), options=options,
+                              status="pending_review" if review else "approved")
+        clip = app.db.clip(cid)
+        msg_id = app.n.clip_ready(clip, prev, needs_review=review)
+        if msg_id:
+            app.db.set_clip(cid, discord_msg_id=str(msg_id))
+        return clip
+
+    def format_post(self, job: Job, fields: dict, headline: str, captions: bool, layout: str,
+                    ending: tuple[str, str] | None = None):
+        """Make a post's video vertical, with a headline and word-by-word captions if asked, and add the ending, then
+        save the post. No layout: the video keeps its shape and only gets the ending."""
+        try:
+            return self._format(job, fields, headline, captions, layout, ending)
+        except Exception:                      # never lose what was written, and never post a video that isn't right
+            cid = self.app.save_post({**fields, "status": "pending_review", "scheduled_at": None})
+            job.say(f"the video couldn't be made, so #{cid} is in Drafts with the original")
+            raise
+
+    def _format(self, job: Job, fields: dict, headline: str, captions: bool, layout: str, ending):
+        app, cfg, d = self.app, self.app.cfg, self.app.cfg.data_dir
+        src = fields["media"][0]
+        words = []
+        if captions:
+            job.say("listening for speech")
+            try:
+                words = transcribe(load_audio(Path(src["file"])), 0.0, cfg["analysis"])
+            except Exception as e:
+                job.say(f"no captions: {e}")
+            if not words:
+                job.say("no speech found, so no captions")
+        job.say("rendering 9:16" if layout else "adding the ending")
+        name = f"post_{time.strftime('%Y%m%d-%H%M%S')}_{job.id}{'_end' if ending else ''}"
+        out, prev = d / "clips" / f"{name}.mp4", d / "previews" / f"{name}_preview.mp4"
+        if layout:
+            render_clip(Path(src["file"]), 0.0, src["duration"], words, headline, layout, cfg["render"], out, prev,
+                        d / "work", ending)
+        else:
+            add_ending(Path(src["file"]), src["duration"], ending, cfg["render"], out, d / "work")
+        cid = self.app.save_post({**fields, "media": [describe_media(out)], "file": str(out),
+                                  "preview": str(prev) if layout else ""})
+        job.say(f"done: #{cid} is saved")
+        return {"clip": cid}
 
     def health(self, job: Job):
         from .health import run_checks
@@ -176,34 +269,34 @@ class JobManager:
 
 
 def run_test_post(cfg, db, n, say, wait_min: int = 15, api=None):
-    """Render a test clip → #clips (+ dashboard) → on ✅ post it (TikTok/YouTube private, IG Story) → links."""
+    """Render a test video → #drafts (+ dashboard) → on ✅ post it (TikTok/YouTube private, IG Story) → links."""
     from .poster import Poster
-    from .render import render_clip, small_encoder_args
+    from .render import small_encoder_args
 
     d = cfg.data_dir
     src, out, prev = d / "work" / "test_src.mp4", d / "clips" / "TEST_post.mp4", d / "previews" / "TEST_post_prev.mp4"
-    say("1/5 rendering a 10 s test clip")
+    say("1/5 rendering a 10 s test video")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=10",
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=10", "-shortest", *small_encoder_args("4M"),
                     "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)], check=True)
     words = [{"w": w, "s": 1.0 + i * 0.5, "e": 1.4 + i * 0.5}
-             for i, w in enumerate("this is a test post from your gta six clipper".split())]
-    render_clip(src, 0, 10, words, "GTA 6 CLIPPER TEST", Streamer(name="Test"), dict(cfg["render"], hook_seconds=10),
+             for i, w in enumerate("this is a test post from blackframe".split())]
+    render_clip(src, 0, 10, words, "BLACKFRAME TEST", "fit", dict(cfg["render"], hook_seconds=10),
                 out, prev, d / "work")
     cid = db.add_clip(session_id=0, streamer="TEST", platform="test", wall_start=time.time(), duration=10,
-                      file=str(out), preview=str(prev), score=100, hook="GTA 6 CLIPPER TEST",
-                      caption="Test post from my GTA 6 clipper, ignore", hashtags=[], yt_title="Clipper test",
+                      file=str(out), preview=str(prev), score=100, hook="BLACKFRAME TEST",
+                      caption="Test post, please ignore", hashtags=[], kind="test", platforms=["tiktok", "instagram", "youtube"], yt_title="Blackframe test",
                       reason="end-to-end test", status="test_pending")
     clip = db.clip(cid)
-    say("2/5 sending it to Discord #clips")
+    say("2/5 sending it to Discord #drafts")
     msg_id = n.clip_ready(clip, prev, needs_review=True)
     if msg_id:
         db.set_clip(cid, discord_msg_id=str(msg_id))
-        n.ack(msg_id, f"🧪 **Clip #{cid} is a TEST.** React ✅ (or press Approve in the dashboard) to post it: "
+        n.ack(msg_id, f"🧪 **#{cid} is a TEST.** React ✅ (or press Approve in Drafts) to post it: "
                       f"TikTok + YouTube as **private**, Instagram as a **Story** (gone in 24h).")
     else:
-        say("   Discord unavailable, approve it in the dashboard instead")
-    say(f"3/5 waiting up to {wait_min} min for approval of clip #{cid} (✅ in Discord or Approve in the dashboard)")
+        say("   Discord unavailable, approve it in Drafts instead")
+    say(f"3/5 waiting up to {wait_min} min for approval of test #{cid} (✅ in Discord or Approve in Drafts)")
     verdict, t0 = None, time.time()
     while time.time() - t0 < wait_min * 60 and not verdict:
         time.sleep(3)
@@ -230,7 +323,7 @@ def run_test_post(cfg, db, n, say, wait_min: int = 15, api=None):
         raise RuntimeError("no connected social accounts in Post for Me")
     private = {"tiktok": {"privacy_status": "private"}, "youtube": {"privacy_status": "private"},
                "instagram": {"placement": "stories"}}
-    media = p.api.upload(out)
+    media = [p.api.upload(out)]
     confs = []
     for plat, a in targets:
         c = p._account_config(plat, a["id"], clip)
@@ -254,88 +347,5 @@ def run_test_post(cfg, db, n, say, wait_min: int = 15, api=None):
         if url or ok:
             db.log_post(cid, "test", name.split()[0], url, ok, err)
     if links:
-        n.posted_links(clip, links)
+        n.posted_links("Test post", cid, links)
     return {"posted": True, "links": links}
-
-
-# ───────────────────────── your own videos ─────────────────────────
-ORIGINAL_PROMPT = """You write captions for Blackframe, a GTA 6 news and clips account posting to TikTok, Instagram
-Reels, YouTube Shorts and X. This is one of Blackframe's own videos, not a stream clip.
-
-Headline on screen: {headline}
-What the owner wants said: {notes}
-What's said in the video: {transcript}
-
-Write it the way the owner wrote the notes: plain, punchy, no claims beyond the notes and the transcript. Reply with
-JSON only:
-{{"caption": "one or two lines for TikTok/Instagram/YouTube, under 220 characters, may use one or two emojis",
-  "hashtags": ["#GTA6", "... 6 to 9 relevant tags, no #fyp"],
-  "yt_title": "YouTube Shorts title, under 90 characters"}}"""
-
-
-def ai_caption(cfg, headline: str, notes: str, transcript: str) -> dict:
-    key = cfg.env("ANTHROPIC_API_KEY")
-    llm = cfg["analysis"]["llm"]
-    if not key or not llm.get("enabled", True):
-        raise RuntimeError("Claude is off or has no key")
-    r = requests.post("https://api.anthropic.com/v1/messages",
-                      headers={"x-api-key": key, "anthropic-version": llm.get("anthropic_version", "2023-06-01"),
-                               "content-type": "application/json"},
-                      json={"model": llm["model"], "max_tokens": 600, "messages": [{"role": "user", "content":
-                            ORIGINAL_PROMPT.format(headline=headline, notes=notes or "(none)",
-                                                   transcript=transcript[:3000] or "(no speech)")}]},
-                      timeout=90)
-    r.raise_for_status()
-    text = "".join(b.get("text", "") for b in r.json()["content"] if b["type"] == "text")
-    data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
-    return {"caption": str(data["caption"])[:400], "hashtags": [str(t) for t in data.get("hashtags", [])][:10],
-            "yt_title": str(data.get("yt_title", headline))[:95]}
-
-
-def make_original(cfg, db, n, analysis_cfg, say, src: Path, headline: str, notes: str = "") -> dict:
-    from .analyze import load_audio, transcribe
-    from .render import layout_for, probe, render_clip
-
-    src = Path(src).expanduser()
-    if not src.exists():
-        raise FileNotFoundError(f"{src} not found")
-    headline = re.sub(r"\s+", " ", headline).strip()
-    if not headline:
-        raise ValueError("a headline is required")
-    info = probe(src)
-    dur = info["duration"]
-    if not 3 <= dur <= 180:
-        raise ValueError(f"video is {dur:.0f} s long: Shorts and Reels take 3 s to 3 minutes")
-    layout = layout_for(info)
-    say(f"1/4 {dur:.0f} s video, {info['width']}x{info['height']}: using the {layout} layout")
-    say("2/4 transcribing for on-screen captions")
-    try:
-        words = transcribe(load_audio(src), 0.0, analysis_cfg)
-    except Exception as e:
-        say(f"   no captions ({e})")
-        words = []
-    transcript = " ".join(w["w"] for w in words)
-    say("3/4 writing the caption")
-    try:
-        meta = ai_caption(cfg, headline, notes, transcript)
-    except Exception as e:
-        say(f"   Claude unavailable ({e}), using your notes as the caption")
-        meta = {"caption": (notes or headline)[:400], "hashtags": ["#GTA6", "#GTAVI", "#GTA", "#GamingNews"],
-                "yt_title": headline[:95]}
-    say("4/4 rendering 9:16 with the headline card")
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    d = cfg.data_dir
-    out, prev = d / "clips" / f"original_{stamp}.mp4", d / "previews" / f"original_{stamp}_preview.mp4"
-    me = Streamer(name="Blackframe", layout=layout)
-    render_clip(src, 0.0, dur, words, headline, me, dict(cfg["render"], hook_seconds=4), out, prev, d / "work")
-    review = cfg["posting"]["mode"] == "review"
-    cid = db.add_clip(session_id=0, streamer="Blackframe", platform="original", wall_start=time.time(),
-                      duration=dur, file=str(out), preview=str(prev), score=100, hook=headline,
-                      caption=meta["caption"], hashtags=meta["hashtags"], yt_title=meta["yt_title"],
-                      reason="Your own video", status="pending_review" if review else "approved", kind="original")
-    clip = db.clip(cid)
-    msg_id = n.clip_ready(clip, prev, needs_review=review)
-    if msg_id:
-        db.set_clip(cid, discord_msg_id=str(msg_id))
-    say(f"done: clip #{cid} is in Review" if review else f"done: clip #{cid} is queued to post")
-    return {"clip": cid}

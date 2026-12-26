@@ -1,22 +1,23 @@
-"""Publishes approved clips to TikTok / Instagram Reels / YouTube Shorts / X through Post for Me.
+"""Sends posts to TikTok, Instagram, YouTube and X through Post for Me.
 
-Campaign clips (a streamer with a live campaign in data/campaigns.json) jump the queue, carry the brief's
-disclosure and caption text on the campaign's platforms, and Discord pings you with each link the moment it is
-live, because campaigns only accept links submitted within 30 minutes of posting.
+A post goes out in one of two ways: at the exact time you picked, or from the queue, one at each posting time in
+Settings, first in first out. When a platform can't take a post yet (its limit is reached, or the post failed),
+the post goes everywhere else and that platform catches up by itself.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
-import re
 import logging
+import re
 import threading
 import time
 from pathlib import Path
 
 import requests
 
-from .money import CampaignStore, campaign_caption
-from .render import clean, upload_copy
+from .posts import NAMES, account_config, media_missing, media_of, options_of, platforms_of, problem, title_of
+from .render import upload_copy, upload_image
 
 log = logging.getLogger("poster")
 BASE = "https://api.postforme.dev/v1"
@@ -40,14 +41,15 @@ class PostForMe:
         return j.get("data", j if isinstance(j, list) else [])
 
     def upload(self, file: Path, tries: int = 3, wait_s: float = 20) -> str:
-        """Upload the video. Network errors are retried here (an upload posts nothing, so retrying is safe)."""
+        """Upload one video or photo. Network errors are retried here (an upload posts nothing, so retrying is safe)."""
+        ctype = "image/jpeg" if file.suffix.lower() in (".jpg", ".jpeg") else "video/mp4"
         for attempt in range(1, tries + 1):
             try:
                 r = requests.post(f"{BASE}/media/create-upload-url", headers=self.h, json={}, timeout=30)
                 r.raise_for_status()
                 j = r.json()
                 with file.open("rb") as f:
-                    put = requests.put(j["upload_url"], data=f, headers={"Content-Type": "video/mp4"}, timeout=600)
+                    put = requests.put(j["upload_url"], data=f, headers={"Content-Type": ctype}, timeout=600)
                 put.raise_for_status()
                 return j["media_url"]
             except (*NET_ERRORS, requests.HTTPError) as e:
@@ -60,8 +62,8 @@ class PostForMe:
                 time.sleep(wait_s)
                 wait_s *= 3
 
-    def create_post(self, caption, media_url, account_ids, account_configs, external_id) -> str:
-        body = {"caption": caption.strip(), "social_accounts": account_ids, "media": [{"url": media_url}],
+    def create_post(self, caption, media_urls, account_ids, account_configs, external_id) -> str:
+        body = {"caption": caption.strip(), "social_accounts": account_ids, "media": [{"url": u} for u in media_urls],
                 "account_configurations": account_configs, "external_id": external_id}
         r = requests.post(f"{BASE}/social-posts", headers=self.h, json=body, timeout=60)
         if r.status_code >= 400:
@@ -80,8 +82,15 @@ class PostForMe:
 
     def auth_url(self, platform: str) -> str:
         """A link to (re)connect an account with posting AND feed access, so its view counts can be read."""
-        r = requests.post(f"{BASE}/social-accounts/auth-url", headers=self.h,
-                          json={"platform": platform, "permissions": ["posts", "feeds"]}, timeout=30)
+        body = {"platform": platform, "permissions": ["posts", "feeds"]}
+        # some platforms can be linked in two ways, and which one works depends on how the Post for Me project is
+        # set up: ask without choosing, and only if it insists, offer each in turn
+        for kind in ("", *{"x": ("oauth2", "oauth1"), "instagram": ("instagram", "facebook")}.get(platform, ())):
+            if kind:
+                body["platform_data"] = {platform: {"connection_type": kind}}
+            r = requests.post(f"{BASE}/social-accounts/auth-url", headers=self.h, json=body, timeout=30)
+            if r.status_code < 400 or (not kind and "connection_type" not in r.text):
+                break
         if r.status_code >= 400:
             raise RuntimeError(f"Post for Me {r.status_code}: {r.text[:200]}")
         j = r.json()
@@ -130,52 +139,20 @@ def summarise_results(results: list[dict]) -> list[dict]:
     return out
 
 
-def x_caption(text: str, limit: int = 280) -> str:
-    """X allows 280 characters: keep the caption line, then add whole hashtags while they fit."""
-    head, _, tags = text.partition("\n\n")
-    out, sep = head[:limit].rstrip(), "\n\n"
-    for t in tags.split():
-        if len(out) + len(sep) + len(t) > limit:
-            break
-        out, sep = out + sep + t, " "
-    return out
-
-
-# Hashtags each platform rewards (more is ignored or reads as spam): Instagram allows at most 5 per post,
-# YouTube ignores every hashtag past 15 and shows the first 3 above the title, TikTok search reads the
-# caption itself, X readers skip tag walls.
-TAG_LIMITS = {"instagram": 5, "tiktok": 5, "youtube": 3, "x": 2}
-GENERIC_TAGS = {"#fyp", "#foryou", "#foryoupage", "#fy", "#viral", "#viralvideo", "#clips", "#clip", "#reels",
-                "#explore", "#trending", "#explorepage", "#tiktok", "#shorts", "#xyzbca"}
 TIKTOK_PROFILE = re.compile(r"tiktok\.com/@[^/?#]+/?$")
+LATE_H = 12            # a scheduled post this late (Mac off, key rejected) goes back to Drafts instead of out
+SLOT_GRACE_H = 3       # a queue slot missed by less than this still goes out
 
 
-def fit_tags(text: str, limit: int, required=()) -> str:
-    """Keep at most `limit` hashtags: required ones (campaign tags, #ad) always, then the first others in
-    order. Generic tags (#fyp, #viral …) never. Text outside hashtags is left as it is."""
-    req = {t.lower() for t in required}
-    tags = re.findall(r"(?<!\w)#\w+", text)
-    keep, seen = [], set()
-    for t in tags:
-        if t.lower() in req and t.lower() not in seen:
-            keep.append(t.lower()); seen.add(t.lower())
-    for t in tags:
-        tl = t.lower()
-        if len(keep) >= max(limit, len(req)):
-            break
-        if tl not in seen and tl not in GENERIC_TAGS:
-            keep.append(tl); seen.add(tl)
-    used: set = set()
-
-    def sub(m):
-        tl = m.group(0).lower()
-        if tl in keep and tl not in used:
-            used.add(tl)
-            return m.group(0)
-        return ""
-    out = re.sub(r"(?<!\w)#\w+", sub, text)
-    out = "\n".join(re.sub(r"[ \t]{2,}", " ", line).strip() for line in out.split("\n"))
-    return re.sub(r"\n{3,}", "\n\n", out).strip()
+def slot_times(slots: list[str], start: float, days: int = 21) -> list[float]:
+    """Every queue slot after `start`, as timestamps in this Mac's own time zone."""
+    day = dt.datetime.fromtimestamp(start).date()
+    out = []
+    for d in range(days + 1):
+        for hhmm in slots:
+            h, m = map(int, hhmm.split(":"))
+            out.append(dt.datetime.combine(day + dt.timedelta(days=d), dt.time(h, m)).timestamp())
+    return sorted(t for t in set(out) if t > start)
 
 
 class Poster(threading.Thread):
@@ -185,11 +162,37 @@ class Poster(threading.Thread):
         self.api = PostForMe(cfg.env("POST_FOR_ME_API_KEY"))
         self.accounts: dict[str, list[dict]] = {}   # platform -> [{id, username}]
         self.raw_accounts: dict[str, dict] = {}     # id -> what Post for Me returned (for follower counts)
-        self.campaigns = CampaignStore(cfg.data_dir / "campaigns.json", [s.name for s in cfg.streamers])
+        self.account_error = ""                     # why accounts couldn't be read, for the dashboard
+        self._accounts_at = 0.0
         self.stop_evt = threading.Event()
+        self.lock = threading.RLock()               # the dashboard's "send again" and the loop never overlap
         self.result_poll_s, self.result_polls = 30.0, 40   # ~20 min for TikTok/YouTube processing
         self.tiktok_link_tries = 6                          # ~3 min to find a new TikTok in the feed
         self.tick_s = 20.0
+
+    def ensure_accounts(self, force: bool = False):
+        """Read the connected accounts: every 6 hours, or every 10 minutes while there are none."""
+        every = 6 * 3600 if any(self.accounts.values()) and not self.account_error else 600
+        if not force and time.time() - self._accounts_at < every:
+            return
+        self._accounts_at = time.time()
+        try:
+            self.load_accounts()
+            err = "" if any(self.accounts.values()) else "No accounts are connected in Post for Me."
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            err = ("Post for Me rejected the API key, so nothing can post. Paste a new key in Settings."
+                   if code in (401, 403) else f"Post for Me can't be reached ({type(e).__name__}).")
+            if code in (401, 403):
+                self.accounts = {}
+            log.error("accounts could not be read: %s", e)
+        if err and err != self.account_error:
+            self.n.error(err)
+        self.account_error = err
+
+    def use_key(self, key: str):
+        self.api = PostForMe(key)
+        self.ensure_accounts(force=True)
 
     def load_accounts(self):
         for plat in self.p["platforms"]:
@@ -202,65 +205,20 @@ class Poster(threading.Thread):
             self.raw_accounts.update({a["id"]: a for a in accs})
             self.accounts[plat] = [{"id": a["id"], "username": a.get("username", a["id"])} for a in accs]
         log.info("posting accounts: %s", {k: [a["username"] for a in v] for k, v in self.accounts.items()})
-        if not any(self.accounts.values()):
-            self.n.error("No connected social accounts found in Post for Me — connect TikTok/IG/YouTube "
-                         "in the Post for Me dashboard.")
-
-    def _account_config(self, plat, acc_id, clip, campaign=None):
-        c = dict(self.p.get(plat, {}) or {})
-        if plat == "youtube":
-            c["title"] = clean(re.sub(r"\s*#\w+", "", clip.get("yt_title") or clip["hook"])).strip()[:95]
-        caption = self._caption(clip, self._streamer_tags(clip))
-        required = []
-        if campaign:
-            caption = campaign_caption(caption, campaign["camps"], clip["streamer"])
-            required = [t for cm in campaign["camps"] for t in
-                        (cm.get("tags", "") + " " + cm.get("disclosure", "")).split() if t.startswith("#")]
-            if plat == "tiktok":
-                c["disclose_branded_content"] = True   # TikTok's paid-partnership label: undisclosed paid
-                                                       # posts can be kept off the For You feed
-        caption = fit_tags(clean(caption), TAG_LIMITS.get(plat, 5), required)
-        c["caption"] = x_caption(caption) if plat == "x" else caption
-        return {"social_account_id": acc_id, "configuration": c}
 
     @property
     def p(self):
         return self.cfg["posting"]          # read live, so changed settings apply straight away
 
-    def is_gta(self, clip) -> bool:
-        rows = self.db.all("SELECT category, title FROM sessions WHERE id=?", (clip.get("session_id") or 0,))
-        text = " ".join(str(v or "") for v in (rows[0].values() if rows else [])) + " " + str(clip.get("hook", ""))
-        return bool(re.search(r"grand theft auto vi|gta ?(6|vi)\b", text, re.I))
+    def _account_config(self, plat, acc_id, clip):
+        return {"social_account_id": acc_id, "configuration":
+                account_config(plat, clip, self.p.get(plat), self.p.get("default_hashtags") or "")}
 
-    def campaign_for(self, clip) -> dict | None:
-        """Every live campaign the clip qualifies for, merged into one group: one post carries all their
-        caption rules, and the same link is submitted to each (briefs like CORE + Lacy allow that)."""
-        camps = self.campaigns.for_row(clip)       # your own videos never qualify
-        if not camps:
-            return None
-        return {"id": ",".join(c["id"] for c in camps), "name": " + ".join(c["name"] for c in camps),
-                "url": camps[0].get("url", ""), "camps": camps,
-                "links": [(c["name"], c.get("url", "")) for c in camps],
-                "platforms": sorted({pl for c in camps for pl in c["platforms"]}),
-                "on_screen": next((c["on_screen"] for c in camps if c.get("on_screen")), "")}
-
-    def _streamer_tags(self, clip):
-        s = next((s for s in self.cfg.streamers if s.name == clip["streamer"]), None)
-        return s.hashtags if s else []
-
-    def _caption(self, clip, streamer_tags):
-        tags = json.loads(clip["hashtags"] or "[]") if isinstance(clip["hashtags"], str) else clip["hashtags"]
-        seen, all_tags = set(), []
-        gta = self.is_gta(clip) if "session_id" in clip else True
-        base = [t for t in self.p["base_hashtags"] if gta or "gta" not in t.lower()]   # no #GTA6 on non-GTA
-        for t in [*tags, *streamer_tags, *base]:
-            t = "#" + t.lstrip("#").replace(" ", "")
-            if t.lower() in GENERIC_TAGS:
-                continue
-            if t.lower() not in seen:
-                seen.add(t.lower())
-                all_tags.append(t)
-        return f"{clip['caption']}\n\n{' '.join(all_tags[:10])}"
+    def can_take(self, plat: str, clip: dict) -> bool:
+        """This post is meant for this platform, and the platform accepts its media."""
+        return plat in platforms_of(clip) and not problem(
+            plat, media_of(clip), clip.get("caption") or "", float(self.p.get("x_max_seconds", 140)),
+            bool(options_of(clip).get("story")))
 
     def recover(self):
         """After a restart: finish what the last run was in the middle of.
@@ -270,7 +228,7 @@ class Poster(threading.Thread):
         for clip in self.db.all("SELECT * FROM clips WHERE status='posting'"):
             sent = self.db.all("SELECT 1 FROM posts WHERE clip_id=? AND ok=1", (clip["id"],))
             self.db.set_clip(clip["id"], status="posted" if sent else "approved")
-            log.info("clip %s was mid-post at restart: now %s", clip["id"], "posted" if sent else "queued again")
+            log.info("post %s was mid-way at restart: now %s", clip["id"], "posted" if sent else "queued again")
         rows = self.db.all("SELECT * FROM posts WHERE error='pending' AND pfm_post_id IS NOT NULL "
                            "AND pfm_post_id!='' AND posted_at>?", (since,))
         groups: dict[tuple, list] = {}
@@ -282,29 +240,19 @@ class Poster(threading.Thread):
             targets = [by_id[r["account_id"]] for r in rs if r["account_id"] in by_id]
             if not clip or not targets:
                 continue
-            camp = None
-            if rs[0].get("campaign"):
-                camps = [c for c in (self.campaigns.get(i) for i in rs[0]["campaign"].split(",")) if c]
-                if camps:
-                    camp = {"id": rs[0]["campaign"], "name": " + ".join(c["name"] for c in camps),
-                            "url": camps[0].get("url", ""), "camps": camps,
-                            "links": [(c["name"], c.get("url", "")) for c in camps]}
-            log.info("collecting links for clip %s (%s) after restart", cid, pid)
-            threading.Thread(target=self._collect, args=(clip, pid, targets, camp), daemon=True).start()
+            log.info("collecting links for post %s (%s) after restart", cid, pid)
+            threading.Thread(target=self._collect, args=(clip, pid, targets), daemon=True).start()
 
     def run(self):
-        try:
-            self.load_accounts()
-        except Exception as e:
-            log.error("Post for Me account load failed: %s", e)
-            self.n.error(f"Post for Me: could not list accounts ({e}). Check POST_FOR_ME_API_KEY.")
+        self.ensure_accounts()
         try:
             self.recover()
         except Exception as e:
             log.exception("recovery after restart failed: %s", e)
         while not self.stop_evt.is_set():
             try:
-                self.tick()
+                with self.lock:
+                    self.tick()
             except Exception as e:
                 log.exception("poster tick failed: %s", e)
             self.stop_evt.wait(self.tick_s)
@@ -314,63 +262,85 @@ class Poster(threading.Thread):
                              "AND discord_msg_id != ''"):
             verdict = self.n.review_decision(c["discord_msg_id"])
             if verdict:
-                self.db.set_clip(c["id"], status=verdict)
-                text = (f"✅ Clip #{c['id']} approved, queued for posting." if verdict == "approved"
-                        else f"🗑️ Clip #{c['id']} binned.")
+                self.db.set_clip(c["id"], status=verdict, **({"created_at": time.time()} if verdict == "approved" else {}))
+                text = (f"✅ Draft #{c['id']} added to the queue." if verdict == "approved"
+                        else f"🗑️ Draft #{c['id']} binned.")
                 self.n.ack(c["discord_msg_id"], text)
 
     def tick(self):
+        self.ensure_accounts()
         self._take_repost_requests()
-        if time.time() - getattr(self, "_pruned_at", 0) > 3600:
-            self._pruned_at = time.time()
-            for name in self.campaigns.prune():
-                log.info("removed finished campaign %s", name)
-                self.n.error(f"Removed the finished campaign {name}.")
-        if self.cfg["posting"]["mode"] == "review":
-            self.check_reviews()
-        cutoff = time.time() - self.p["drop_if_older_than_hours"] * 3600
-        self.db.q("UPDATE clips SET status='expired' WHERE status IN ('approved','pending_review') AND created_at<?",
-                  (cutoff,))
+        self.check_reviews()
+        if not any(self.accounts.values()):
+            return
         behind = {plat for plat in list(self.accounts) if self._catch_up(plat)}
-        queue = self.db.all("SELECT * FROM clips WHERE status='approved' ORDER BY score DESC, created_at DESC")
-        # campaign clips first: you approved them just now, so you're around to submit the links in time
-        # campaign clips first (you're around to submit), then GTA 6 clips, then the rest, best first
-        queue.sort(key=lambda c: (self.campaign_for(c) is None, not self.is_gta(c)))
-        x_max = float(self.p.get("x_max_seconds", 140))
-        for clip in queue:
-            camp = self.campaign_for(clip)
-            gap = self.p.get("campaign_min_minutes_between_posts", 10) if camp else self.p["min_minutes_between_posts"]
-            # GTA 6 clips aren't held back by the daily cap (the gap between posts still applies)
-            capped = not (self.p.get("gta_ignores_daily_cap", True) and self.is_gta(clip))
-            targets, waiting = [], False
-            for plat, accs in self.accounts.items():
-                if plat == "x" and (clip.get("duration") or 0) > x_max:
-                    continue                         # X caps video length for accounts without Premium
-                if plat in behind:
-                    continue                         # this platform is catching up on its own (see _catch_up)
-                for a in accs:
-                    if self.db.posts_last_24h(a["id"]) >= self.daily_limit(plat):
-                        continue                     # the platform's own limit, GTA or not: it catches up later
-                    if capped and self.db.posts_last_24h(a["id"]) >= self.p["max_posts_per_day_per_account"]:
-                        continue                     # full for today: this clip goes without it
-                    if time.time() - self.db.last_post_time(a["id"]) < gap * 60:
-                        waiting = True               # free again in a few minutes
-                        continue
-                    targets.append((plat, a))
-            if waiting or not targets:
-                return  # post to every platform together once all have a free slot — try again next minute
-            dup = self.same_moment(clip)
-            if dup:      # posting the same moment twice reads as spam to the platforms and splits its views
-                self.db.set_clip(clip["id"], status="rejected", results=f"same moment as clip #{dup}, already posted")
-                log.info("clip %s skipped: same moment as clip %s", clip["id"], dup)
+        self._post_due()
+        self._post_from_queue(behind)
+
+    def available(self, clip: dict, skip=()) -> list[tuple]:
+        """The accounts this post can go to right now."""
+        return [(plat, a) for plat, accs in self.accounts.items() if plat not in skip and self.can_take(plat, clip)
+                and time.time() >= self.paused_until(plat)
+                for a in accs if self.db.posts_last_24h(a["id"]) < self.daily_limit(plat)]
+
+    def _back_to_drafts(self, clip: dict, why: str):
+        self.db.set_clip(clip["id"], status="pending_review", scheduled_at=None, reason=why)
+        self.n.error(f"#{clip['id']} {title_of(clip)}: {why}")
+
+    def _post_due(self):
+        """Posts with an exact time that has come. You picked the time, so only the platforms' limits apply."""
+        now = time.time()
+        for clip in self.db.all("SELECT * FROM clips WHERE status='approved' AND scheduled_at IS NOT NULL AND "
+                                "scheduled_at<=? ORDER BY scheduled_at", (now,)):
+            clip = self.db.clip(clip["id"])          # you may have edited it while the one before was uploading
+            if clip["status"] != "approved" or not clip["scheduled_at"] or clip["scheduled_at"] > now:
                 continue
-            self.publish(clip, targets)
+            if now - clip["scheduled_at"] > LATE_H * 3600:
+                when = time.strftime("%d %b %H:%M", time.localtime(clip["scheduled_at"]))
+                self._back_to_drafts(clip, f"Missed its time ({when}), so it's back in Drafts. Pick a new time.")
+            elif media_missing(clip):
+                self._back_to_drafts(clip, "Its photo or video is missing, so it didn't post.")
+            elif targets := self.available(clip):
+                self.publish(clip, targets)
+
+    def queue(self) -> list[dict]:
+        return self.db.all("SELECT * FROM clips WHERE status='approved' AND scheduled_at IS NULL "
+                           "ORDER BY created_at, id")
+
+    def next_slots(self) -> list[float]:
+        """Upcoming queue slots, including one that has just come and is still waiting to be used."""
+        last = float(self._limits().get("last_slot", 0))
+        return slot_times(self.p["slots"], max(last, time.time() - SLOT_GRACE_H * 3600))
+
+    def _post_from_queue(self, behind=()):
+        """One post from the queue at each posting time. An empty queue lets the slot pass."""
+        st = self._limits()
+        if "last_slot" not in st:                    # first run: start with the next slot, not one just gone
+            self._save_limits(last_slot=time.time())
+            return
+        slot = max((t for t in self.next_slots() if t <= time.time()), default=None)
+        if slot is None:
+            return
+        for clip in self.queue():
+            if media_missing(clip):
+                self._back_to_drafts(clip, "Its photo or video is missing, so it didn't post.")
+                continue
+            if dup := self.same_moment(clip):        # the same moment twice reads as spam to the platforms
+                self.db.set_clip(clip["id"], status="rejected", results=f"same moment as #{dup}, already posted")
+                continue
+            if targets := self.available(clip, behind):
+                self.publish(clip, targets)
+                if self.db.clip(clip["id"])["status"] != "approved":     # back in the queue = network down: retry
+                    self._save_limits(last_slot=slot)
+                return
+        if not self.queue():
+            self._save_limits(last_slot=slot)
 
     # ---- platform limits and catch-up ----------------------------------------------------------
     # Every platform caps how much one account may post through its API in a rolling day (YouTube ~10
     # for a new channel, TikTok ~15, and deleting posts doesn't give any back). A clip that can't go to a
     # platform yet (it's full, paused after refusing, or the post failed) is posted everywhere else at once
-    # and waits in that platform's catch-up list: GTA 6 first, then best score, one at a time.
+    # and waits in that platform's catch-up list: oldest first, one at a time.
 
     LIMIT_WORDS = ("uploadlimitexceeded", "exceeded the number of videos", "spam_risk_too_many_posts",
                    "too many posts", "daily post cap", "daily upload cap", "too_many_pending_share",
@@ -398,6 +368,12 @@ class Poster(threading.Thread):
             self._limits_path().write_text(json.dumps(st))
         return st
 
+    def _save_limits(self, **changes):
+        st = {**self._limits(), **changes}
+        tmp = self._limits_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(st))
+        tmp.replace(self._limits_path())
+
     def daily_limit(self, plat: str) -> int:
         lim = dict({"tiktok": 15, "youtube": 10, "instagram": 50, "x": 50},
                    **(self.p.get("platform_daily_limits") or {}))
@@ -408,25 +384,18 @@ class Poster(threading.Thread):
     def paused_until(self, plat: str) -> float:
         return float((self._limits().get("paused") or {}).get(plat, 0))
 
-    def youtube_blocked_until(self) -> float:
-        return self.paused_until("youtube")
-
     def _pause(self, plat: str, minutes: float = 60):
         st = self._limits()
         first = float((st.get("paused") or {}).get(plat, 0)) < time.time()
-        st.setdefault("paused", {})[plat] = time.time() + minutes * 60
-        self._limits_path().write_text(json.dumps(st))
+        self._save_limits(paused={**(st.get("paused") or {}), plat: time.time() + minutes * 60})
         if first:
-            name = {"x": "X", "youtube": "YouTube", "tiktok": "TikTok"}.get(plat, plat.title())
-            log.warning("%s posting limit reached: pausing %s, retrying hourly; clips still post elsewhere",
+            name = NAMES.get(plat, plat)
+            log.warning("%s posting limit reached: pausing %s, retrying hourly; posts still go elsewhere",
                         name, name)
             extra = " Verifying the channel with a phone number at youtube.com/verify can raise the limit." \
                 if plat == "youtube" else ""
-            self.n.error(f"{name} says the account has hit its daily posting limit. Clips keep posting to the "
-                         f"other platforms; {name} catches up by itself (GTA 6 first) as the limit frees up.{extra}")
-
-    def _block_youtube(self, minutes: float = 60):
-        self._pause("youtube", minutes)
+            self.n.error(f"{name} says the account has hit its daily posting limit. Posts keep going to the "
+                         f"other platforms; {name} catches up by itself as the limit frees up.{extra}")
 
     def maybe_posted(self, plat: str, err: str) -> bool:
         """True when a failure might still have published the post: never retry those automatically."""
@@ -442,16 +411,15 @@ class Poster(threading.Thread):
     def backlog(self, plat: str) -> list[dict]:
         """Posted clips that haven't reached this platform yet, in the order they should go."""
         since = max(time.time() - 72 * 3600, float(self._limits()["since"]))
-        x_max = float(self.p.get("x_max_seconds", 140))
         rows = self.db.all(
-            "SELECT c.* FROM clips c WHERE c.status='posted' AND c.posted_at>? AND NOT EXISTS ("
+            "SELECT c.* FROM clips c WHERE c.status='posted' AND c.kind!='test' AND c.posted_at>? AND NOT EXISTS ("
             "SELECT 1 FROM posts p WHERE p.clip_id=c.id AND p.platform=? AND p.ok=1)", (since, plat))
         out = []
         for c in rows:
-            if plat == "x" and (c.get("duration") or 0) > x_max:
+            if not self.can_take(plat, c):
                 continue
-            if not c.get("file") or not Path(c["file"]).is_file():
-                continue                             # its video is gone: it can't catch up, don't block the queue
+            if media_missing(c):
+                continue                             # its media is gone: it can't catch up, don't block the queue
             fails = [r for r in self.db.all("SELECT error, posted_at FROM posts WHERE clip_id=? AND platform=? "
                                             "AND ok=0", (c["id"], plat))]
             if len(fails) >= self.MAX_ATTEMPTS or any(self.maybe_posted(plat, r["error"]) for r in fails):
@@ -462,11 +430,8 @@ class Poster(threading.Thread):
             if real and time.time() - max(r["posted_at"] for r in real) < self.RETRY_AFTER_MIN * 60:
                 c["_not_yet"] = True
             out.append(c)
-        out.sort(key=lambda c: (not self.is_gta(c), -(c.get("score") or 0), c["posted_at"]))
+        out.sort(key=lambda c: c["posted_at"])
         return out
-
-    def youtube_backlog(self) -> list[dict]:
-        return self.backlog("youtube")
 
     def _catch_up(self, plat: str) -> bool:
         """Send the next waiting clip to this platform when there's room. True while it's behind or paused."""
@@ -487,15 +452,9 @@ class Poster(threading.Thread):
         if not ready:
             return True
         clip = ready[0]
-        log.info("%s catch-up: posting clip %s (%d waiting)", plat, clip["id"], len(waiting),
-                 extra={"event": "catch_up", "clip_id": clip["id"], "platform": plat, "waiting": len(waiting)})
+        log.info("%s catch-up: sending post %s (%d waiting)", plat, clip["id"], len(waiting))
         self.publish(clip, [(plat, a)])
-        if (self.db.clip(clip["id"]) or {}).get("status") == "failed":
-            self.db.set_clip(clip["id"], status="posted")    # it's still live everywhere else
         return True
-
-    def _youtube_catch_up(self) -> bool:
-        return self._catch_up("youtube")
 
     def same_moment(self, clip) -> int | None:
         """A posted clip from the same stream that covers most of the same seconds, if there is one."""
@@ -530,95 +489,63 @@ class Poster(threading.Thread):
                     best = (t, url)
         return best[1] if best else ""
 
-    def _campaign_media(self, clip, campaign) -> Path:
-        """The clip with the brief's on-screen disclosure burned in for the first few seconds, if it asks for one."""
-        src = Path(clip["file"])
-        text = (campaign.get("on_screen") or "").strip()
-        if not text:
-            return src
-        out = src.with_name(f"{src.stem}_{campaign['id'].replace(',', '+')}.mp4")
-        if not out.exists():
-            from .render import clean, upload_copy, add_disclosure
-            add_disclosure(src, out, text, float(self.p.get("disclosure_seconds", 3)), self.cfg["render"],
-                           self.cfg.data_dir / "work")
-        return out
-
     def publish(self, clip, targets):
-        was = clip.get("status")                     # 'approved' = from the queue; 'posted' = a catch-up/repost
+        was = clip.get("status")                     # 'approved' = scheduled or queued; 'posted' = a catch-up/repost
         targets = self._drop_youtube_duplicates(clip, targets)
         if not targets:
-            if was == "posted":
-                return
-            self.db.set_clip(clip["id"], status="posted", posted_at=time.time())
+            if was != "posted":                      # YouTube was the only target and already has this title
+                self.db.set_clip(clip["id"], status="failed", results="YouTube already has a video with this title")
+                self.n.error(f"#{clip['id']} {title_of(clip)} didn't post: YouTube already has a video with this "
+                             f"title. Change the title and post it again.")
             return
-        self.db.set_clip(clip["id"], status="posting")
-        streamer = next((s for s in self.cfg.streamers if s.name == clip["streamer"]), None)
-        campaign = self.campaign_for(clip)
-        camp_t = [(p, a) for p, a in targets if campaign and p in campaign["platforms"]]
-        plain_t = [(p, a) for p, a in targets if (p, a) not in camp_t]
-        post_ids, errors, net_only = [], [], True
-        for group, camp in ((camp_t, campaign), (plain_t, None)):
-            if not group:
-                continue
-            try:
-                media = self.api.upload(upload_copy(self._campaign_media(clip, camp) if camp
-                                                    else Path(clip["file"])))
-                caption = self._caption(clip, streamer.hashtags if streamer else [])
-                if camp:
-                    caption = campaign_caption(caption, camp["camps"], clip["streamer"])
-                confs = [self._account_config(p, a["id"], clip, camp) for p, a in group]
-                post_id = self.api.create_post(caption, media, [a["id"] for _, a in group], confs,
-                                               external_id=f"clip-{clip['id']}" + (f"-{camp['id']}" if camp else ""))
-                post_ids.append(post_id)
-                for plat, a in group:  # reserve the slot now so rate limits hold while results arrive
-                    self.db.log_post(clip["id"], a["id"], plat, "", True, "pending",
-                                     campaign=camp["id"] if camp else None, pfm_post_id=post_id)
-                threading.Thread(target=self._collect, args=(clip, post_id, group, camp), daemon=True).start()
-            except Exception as e:
-                log.error("post failed for clip %s: %s", clip["id"], e)
-                errors.append(str(e))
-                net_only = net_only and isinstance(e, UploadNetworkError)
-        if post_ids:
-            done = dict(status="posted", posted_at=time.time(), pfm_post_id=",".join(post_ids))
-            if camp_t and campaign:
-                done["campaign"] = campaign["id"]
-            self.db.set_clip(clip["id"], **done)
-            if errors:
-                self.n.error(f"Clip #{clip['id']} only partly posted: {errors[0][:300]}")
-        elif errors and net_only and was == "approved" and \
-                (clip.get("results") or "").count("network retry") < self.MAX_TRIES:
-            # nothing was posted because the network was down: put it back in the queue for the next tick
-            tries = (clip.get("results") or "").count("network retry") + 1
-            self.db.set_clip(clip["id"], status="approved",
-                             results=((clip.get("results") or "") + f" network retry {tries};")[-1000:])
-            log.warning("clip %s: network down, back in the queue (network retry %d)", clip["id"], tries)
-        else:
-            self.db.set_clip(clip["id"], status="failed", results=("; ".join(errors))[:1000])
-            self.n.error(f"Posting clip #{clip['id']} failed: {errors[0] if errors else 'no targets'}")
+        if not self.db.q("UPDATE clips SET status='posting' WHERE id=? AND status=?", (clip["id"], was)).rowcount:
+            return                                   # moved back to Drafts or deleted a moment ago
+        ids = [a["id"] for _, a in targets]
+        try:
+            work = self.cfg.data_dir / "work"
+            media = [self.api.upload(upload_image(Path(m["file"]), work) if m["kind"] == "image"
+                                     else upload_copy(Path(m["file"]), work)) for m in media_of(clip)]
+            confs = [self._account_config(plat, a["id"], clip) for plat, a in targets]
+            post_id = self.api.create_post(clip.get("caption") or "", media, ids, confs, f"post-{clip['id']}")
+        except Exception as e:
+            log.error("post %s failed: %s", clip["id"], e)
+            tries = (clip.get("results") or "").count("network retry")
+            if isinstance(e, UploadNetworkError) and was == "approved" and tries < self.MAX_TRIES:
+                # nothing was posted because the network was down: put it back for the next tick
+                self.db.set_clip(clip["id"], status="approved", results=((clip.get("results") or "")
+                                                                         + f" network retry {tries + 1};")[-1000:])
+                return
+            if was == "posted":
+                # a catch-up: it's still live elsewhere. Recorded per platform, so it stops after MAX_TRIES. An
+                # error from the upload, or a refusal from Post for Me, proves nothing reached the platform.
+                sure = isinstance(e, UploadNetworkError) or str(e).startswith("Post for Me ")
+                for plat, a in targets:
+                    self.db.log_post(clip["id"], a["id"], plat, "", False,
+                                     ("could not upload: " if sure else "") + str(e)[:500])
+                self.db.set_clip(clip["id"], status="posted")
+                return
+            self.db.set_clip(clip["id"], status="failed", results=str(e)[:1000])
+            self.n.error(f"#{clip['id']} {title_of(clip)} didn't post: {e}"[:500])
+            return
+        for plat, a in targets:                      # reserve the slot now so limits hold while results arrive
+            self.db.log_post(clip["id"], a["id"], plat, "", True, "pending", pfm_post_id=post_id)
+        self.db.set_clip(clip["id"], status="posted", posted_at=time.time(), pfm_post_id=post_id)
+        threading.Thread(target=self._collect, args=(clip, post_id, targets), daemon=True).start()
 
-    def _collect(self, clip, post_id, targets, campaign=None):
+    def _collect(self, clip, post_id, targets):
         plat_of = {a["id"]: p for p, a in targets}
         name_of = {a["id"]: a["username"] for _, a in targets}
-        results, pinged = [], set()
+        results = []
         for _ in range(self.result_polls):
             time.sleep(self.result_poll_s)
             try:
                 results = self.api.results(post_id)
             except Exception as e:
                 log.warning("results poll: %s", e)
-            if campaign:   # ping each campaign link the moment it exists: the 30-minute clock is running
-                for r in results:
-                    aid, url = r.get("social_account_id"), (r.get("platform_data") or {}).get("url", "")
-                    if url and r.get("success") and aid not in pinged and not TIKTOK_PROFILE.search(url):
-                        pinged.add(aid)
-                        self.db.q("UPDATE posts SET url=?, ok=1, error='', posted_at=? WHERE clip_id=? AND "
-                                  "account_id=? AND pfm_post_id=?", (url, time.time(), clip["id"], aid, post_id))
-                        self.n.campaign_submit(clip, campaign, plat_of.get(aid, "?"), url,
-                                               time.time() + 30 * 60)
             if len(results) >= len(targets):
                 break
         started = time.time() - self.result_poll_s * self.result_polls
-        for r in results:      # swap TikTok's profile link for the video's own link (campaigns need it)
+        for r in results:      # swap TikTok's profile link for the video's own link
             pd = r.get("platform_data") or {}
             if r.get("success") and TIKTOK_PROFILE.search(pd.get("url", "")):
                 sent = self.db.all("SELECT MIN(posted_at) t FROM posts WHERE clip_id=? AND account_id=? AND "
@@ -630,12 +557,6 @@ class Poster(threading.Thread):
                         r["platform_data"] = {**pd, "url": real}
                         break
                     time.sleep(self.result_poll_s)
-            aid, url = r.get("social_account_id"), (r.get("platform_data") or {}).get("url", "")
-            if campaign and r.get("success") and url and aid not in pinged:
-                pinged.add(aid)
-                self.db.q("UPDATE posts SET url=?, ok=1, error='' WHERE clip_id=? AND account_id=? AND "
-                          "pfm_post_id=?", (url, clip["id"], aid, post_id))
-                self.n.campaign_submit(clip, campaign, plat_of.get(aid, "?"), url, time.time() + 25 * 60)
         links = []
         for r in results:
             aid = r.get("social_account_id")
@@ -660,21 +581,20 @@ class Poster(threading.Thread):
         for r in results:
             if not r.get("success"):
                 plat, err = plat_of.get(r.get("social_account_id"), "?"), result_error(r)
-                log.warning("clip %s failed on %s: %s", clip["id"], plat, err,
-                            extra={"event": "post_failed", "clip_id": clip["id"], "platform": plat})
+                log.warning("post %s failed on %s: %s", clip["id"], plat, err)
                 if self.maybe_posted(plat, err):
                     found = self._find_uploaded(r.get("social_account_id"), clip)
                     if found:
                         self.db.q("UPDATE posts SET ok=1, error='', url=? WHERE clip_id=? AND account_id=? AND "
                                   "pfm_post_id=?", (found, clip["id"], r.get("social_account_id"), post_id))
-                        log.info("clip %s did reach %s despite the error: %s", clip["id"], plat, found)
+                        log.info("post %s did reach %s despite the error: %s", clip["id"], plat, found)
                     else:
-                        self.n.error(f"YouTube returned an error for clip #{clip['id']} that can happen after the "
+                        self.n.error(f"YouTube returned an error for #{clip['id']} that can happen after the "
                                      f"video was already uploaded, so it will NOT be retried (retrying made "
                                      f"duplicates before). Check YouTube Studio → Content for it.")
                 if self.is_limit_error(err):
                     self._pause(plat)
-        self.n.posted_links(clip, links, campaign)
+        self.n.posted_links(title_of(clip), clip["id"], links)
 
     def _drop_youtube_duplicates(self, clip, targets):
         """Last check before a YouTube upload: never upload a clip the channel already has, or a second video
@@ -687,16 +607,16 @@ class Poster(threading.Thread):
             rows = self.db.all("SELECT ok, error FROM posts WHERE clip_id=? AND platform='youtube'", (clip["id"],))
             if any(r["ok"] or (self.maybe_posted("youtube", r["error"]) and not r["error"].startswith("deleted"))
                    for r in rows):
-                log.warning("clip %s: not uploading to YouTube, it is (or may already be) on the channel", clip["id"])
+                log.warning("post %s: not uploading to YouTube, it is (or may already be) on the channel", clip["id"])
                 continue
             title = self._account_config("youtube", a["id"], clip).get("configuration", {}).get("title", "")
             same = self.db.all("SELECT p.clip_id FROM posts p JOIN clips c ON c.id=p.clip_id WHERE "
                                "p.platform='youtube' AND p.ok=1 AND p.clip_id!=? AND LOWER(COALESCE(NULLIF(c.yt_title,''),"
-                               "c.hook))=LOWER(?)", (clip["id"], clip.get("yt_title") or clip.get("hook") or ""))
+                               "c.hook))=LOWER(?)", (clip["id"], title))
             found = self._find_uploaded(a["id"], clip)
             if same or found:
-                why = f"same title as clip #{same[0]['clip_id']}" if same else "already on the channel"
-                log.warning("clip %s: not uploading to YouTube (%s): %s", clip["id"], why, title)
+                why = f"same title as #{same[0]['clip_id']}" if same else "already on the channel"
+                log.warning("post %s: not uploading to YouTube (%s): %s", clip["id"], why, title)
                 if found:
                     self.db.log_post(clip["id"], a["id"], "youtube", found, True, "")
                 else:
@@ -708,8 +628,7 @@ class Poster(threading.Thread):
     def _find_uploaded(self, account_id: str, clip: dict) -> str:
         """Look for the clip on the channel after an unclear error: its title among the newest uploads."""
         from .money import item_url
-        want = re.sub(r"\W+", "", (clean(re.sub(r"\s*#\w+", "", clip.get("yt_title") or clip.get("hook") or ""))
-                                   .strip()[:95]).lower())
+        want = re.sub(r"\W+", "", title_of(clip).lower())
         if not want:
             return ""
         try:
@@ -726,16 +645,21 @@ class Poster(threading.Thread):
         return ""
 
     def repost_failed(self, clip_id: int) -> list[str]:
+        with self.lock:
+            return self._repost_failed(clip_id)
+
+    def _repost_failed(self, clip_id: int) -> list[str]:
         """Post a clip where it failed or never went (for example TikTok), leaving the accounts it reached alone."""
         clip = self.db.clip(clip_id)
         if not clip or clip["status"] not in ("posted", "failed"):
-            raise ValueError(f"clip {clip_id} isn't a posted or failed clip")
+            raise ValueError(f"#{clip_id} hasn't been posted yet")
+        if media_missing(clip):
+            raise ValueError("its photo or video has been deleted, so it can't be sent again")
         rows = self.db.all("SELECT account_id, platform, ok, error FROM posts WHERE clip_id=?", (clip_id,))
         reached = {r["account_id"] for r in rows if r["ok"]
                    or self.maybe_posted(r["platform"], r["error"])}     # may already be up: no duplicate
-        x_max = float(self.p.get("x_max_seconds", 140))
         targets = [(p, a) for p, accs in self.accounts.items() for a in accs if a["id"] not in reached
-                   and not (p == "x" and (clip.get("duration") or 0) > x_max)]   # failed, or never posted there
+                   and self.can_take(p, clip)]                          # failed, or never posted there
         if not targets:
             return []
         self.db.q("DELETE FROM posts WHERE clip_id=? AND ok=0", (clip_id,))
@@ -755,10 +679,10 @@ class Poster(threading.Thread):
         for cid in ids:
             try:
                 plats = self.repost_failed(int(cid))
-                log.info("reposting clip %s to %s", cid, plats or "nothing (no failed platforms)")
+                log.info("reposting %s to %s", cid, plats or "nothing (no failed platforms)")
             except Exception as e:
-                log.error("repost of clip %s failed: %s", cid, e)
-                self.n.error(f"Couldn't repost clip #{cid}: {e}")
+                log.error("repost of %s failed: %s", cid, e)
+                self.n.error(f"Couldn't repost #{cid}: {e}")
 
     def stop(self):
         self.stop_evt.set()

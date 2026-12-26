@@ -1,84 +1,76 @@
-# Operator's guide
+# Operating Blackframe
 
-The pipeline from the video, finished: **detect live → Discord alert → Streamlink records 10-minute chunks →
-laughter / chat / emoji / loudness scoring → clip with 35–45 s of build-up → approve in Discord or the
-dashboard → Post for Me posts to TikTok, Instagram Reels and YouTube Shorts.** Runs 24/7 on your M4 Pro MacBook.
-
-The full system map, build plan and test report is in the doc "GTA 6 Clipper: System Map, Build Plan & Test Report".
-
-## Daily use: the dashboard
-
-Open the **GTA6 Clipper** app (Spotlight or ~/Applications), or go to **http://localhost:8787**.
+One place to post anything (videos, AI videos, photos, words) to TikTok, Instagram, YouTube and X. It runs 24/7
+on the Mac and opens at **http://localhost:8787**.
 
 | Tab | What it's for |
 |---|---|
-| Review | Each clip as a phone-shaped preview. Edit the caption, hashtags or YouTube title, then **Approve and post** or **Bin**. Keys: ← → to move, A to approve, X to bin, Space to play. |
-| Live | Who's live, on what, whether it's GTA 6 and recording, viewers, chat speed, clips made. Pause or resume a streamer. **Check now** forces a check. |
-| Posted | Account slots used today, clips waiting for a slot, and links to everything posted. |
-| Money | **Submit these links now** (campaign posts still inside their 30-minute window), **progress to each platform's payout** (followers and views against the thresholds), and the **campaigns** you've joined: add, edit, switch on or off. |
-| Tools | **Clip a past stream** (any Twitch/Kick/YouTube VOD link or file), **Post your own video**, **Send test post**, **Check connections**, **Run tests**. |
-| Settings | Review vs auto-post, posts per day, spacing, GTA-only, Claude on/off, minimum score, build-up seconds, watermark. Saved instantly. |
-| Logs | The live log. |
+| AI video | An idea becomes a script, then scenes, then a finished vertical video with a voice and captions. |
+| New post | Add media, write a caption (or let Claude write it), choose platforms, label it as AI or paid, then queue it, pick a time or post now. Each platform says why if it can't take the post, and shows the exact text it will get. |
+| Drafts | Posts you saved, and clips cut from long videos, waiting for you. |
+| Schedule | The next seven days and everything still to go out. |
+| Posted | Links, views and failures. Retry a platform that failed, or use a post again. |
+| Library | Your photos and videos (the folder is `data/inbox`). Upload, import from a link, or cut a long video into clips. |
+| Results | Best posts, best posting times and progress towards each platform's payout programme. |
+| Tools | Connection check, test post, self-test, background jobs and the log. |
+| Settings | Posting times, limits, what Blackframe is about, watermark, connected accounts and API keys. |
 
-Discord still works alongside it: ✅ / ❌ on a clip in #clips does the same as the dashboard buttons.
+**How posts go out.** A post with a time goes out at that time. A queued post takes the next free posting time, one
+post per time, oldest first. If a platform is full or fails, the post still goes to the others and that platform
+catches up within three days. A scheduled post more than 12 hours late goes back to Drafts instead.
 
-## Making money
+**Making AI videos.** Write an idea (or ask for some). Claude turns it into a script and a description of each scene,
+for a fraction of a cent. Each scene is a video clip or a "moving picture" (a still with a slow zoom, far cheaper).
+Higgsfield makes them with the credits of the plan you already have, through its official command line tool. You see
+the price and approve it every time, and nothing is made if it has gone up. A scene that was already paid for is
+picked up again after a restart, not bought twice. You can also use your own files for any scene. "Build video" joins
+everything into one 9:16 video with one of the Mac's free voices and word-by-word captions, and saves it in Drafts.
+The models on offer are listed under `studio` in `config.yaml`.
 
-The plan and the reasoning are in the doc "Blackframe monetisation plan". In the clipper:
+To set it up: AI video tab, "Install it", then "Sign in" (Higgsfield's own page opens in your browser).
 
-- **Campaigns.** Join a campaign on its own site (Content Rewards etc.), read the brief, then add it in Money →
-  Campaigns with the caption text the brief requires and switch it on. From then on that streamer's clips show a
-  campaign badge in Review, post soon after you approve them (10-minute gap instead of 35), carry the disclosure
-  and required text on the campaign's platforms, and Discord pings you in #posted with each link and a deadline.
-  Submit the link on the campaign page within 30 minutes, then press **Mark submitted**.
-- **Progress.** Every 6 hours the clipper reads each account's post views from Post for Me and shows how close each
-  platform is to its payout programme. You get one Discord ping when an account qualifies. Follower counts Post for
-  Me doesn't share can be typed in on the same tab. If a card says "no feed access", press **Allow view stats** and
-  approve it in the tab that opens.
-- **Your own videos.** Tools → Post your own video: upload a clip you made, write the on-screen headline and a few
-  words about it. It is framed 9:16, captioned, given a written caption by Claude, and sent to Review.
+**The ending.** Every video shows a question and a reason to follow over its last 3 seconds. New post has it ticked for
+a single video, "Write it for me" words it to fit, and AI videos and clips from long videos get it when they're made.
+Untick it (or empty both boxes on an AI video) to leave it out. A file named `..._end` already has it and is left alone.
 
-## Terminal commands (`cd ~/gta6-clipper`)
+**AI labels.** "Made with AI" is ticked on new posts by default (Settings, Posting). TikTok and YouTube get their AI
+label from it. Instagram and X have no such setting in Post for Me, so for a video that looks real, add Instagram's
+label in its app and say it in the caption on X.
+
+Your library files are never changed or deleted by the app. Copies it renders are deleted once posted everywhere.
+
+Quicker ways round: Cmd+K searches every page, draft, video and file. Cmd+Return adds the post you're writing to the
+queue. Pasting a copied picture or video on New post or Library adds it. Deleting or queueing drafts can be undone from
+the message that appears, several drafts can be ticked and queued together, and a free time on Schedule starts a post for it.
+
+## Terminal (`cd ~/Claude-Projects/blackframe-clipper`)
 
 | Command | What it does |
 |---|---|
-| `./clipperctl install` | Start the 24/7 service (starts at login, restarts if it crashes) and open the dashboard |
-| `./clipperctl open` | Open the dashboard |
-| `./clipperctl status` / `logs` | Is it running, recent clips / live log |
+| `./clipperctl install` | Start the 24/7 service and open the dashboard |
+| `./clipperctl status` / `logs` | Is it running, recent posts / live log |
 | `./clipperctl check` | Test every key and account |
-| `./clipperctl selftest` | Run all four test layers; output saved to ~/Documents/gta6-clipper/selftest-output.txt |
-| `./clipperctl test-post` | Real end-to-end post (private / Story) after your ✅ |
-| `./clipperctl update` | Copy the latest version from ~/Documents/gta6-clipper and install new packages |
+| `./clipperctl selftest` | Run the tests (add `--live` to also call the real services; nothing is posted) |
+| `./clipperctl test-post` | A real test post (private, or a Story) after your ✅ |
+| `./clipperctl update` | Install the version in `~/Claude-Projects/blackframe-clipper-source` and restart. The old one is kept in `backups/` |
 | `./clipperctl restart` / `stop` / `uninstall` | Service control |
 
-## Tests (the testing pyramid)
-
-```
-                 live (12)   real Twitch/Kick/YouTube/Post for Me/Discord/Claude + Mac GPU, classifier, encoder
-              e2e (1)        simulated live stream → recorded → clipped → approved in dashboard → posted → ended
-        integration (17)     real ffmpeg, recorder, SQLite, HTTP dashboard; outside services faked
-   unit (60)                 scoring, trimming, build-up, filters, settings, parsers, review rules, limits
-```
-
-Offline layers block the network and remove all keys, so tests can never post or spend credit.
-
-## Keep the Mac awake 24/7
+## Keep the Mac awake
 Plugged in · System Settings → Battery → Options → *Prevent automatic sleeping on power adapter when the display
-is off* · lid open (or `sudo pmset -a disablesleep 1`) · turn off auto-install of macOS updates · 30 GB+ free.
+is off* · lid open · 30 GB+ free.
 
 ## Files
 ```
-clipper/app.py       orchestrator: monitor, sessions, worker, dashboard state
-clipper/platforms/   twitch.py · kick.py · youtube.py (live checks + chat)
-clipper/recorder.py  streamlink → ffmpeg 10-min chunks
-clipper/analyze.py   loudness + chat + emoji + laughter curves → peaks → Whisper → Claude judge
-clipper/sounds.py    Apple sound classifier (laughter, screams, cheers, gunfire)
-clipper/render.py    9:16 layouts, word-by-word captions, title card, VideoToolbox encoding
-clipper/notify.py    Discord bot (alerts, previews, ✅/❌) + Telegram
-clipper/poster.py    Post for Me posting with limits, campaign captions + submit pings
-clipper/money.py     campaigns, platform thresholds, view tracking
+clipper/app.py       starts everything
+clipper/posts.py     what each platform takes, and the exact text and labels it gets
+clipper/poster.py    schedule, queue, limits, catching up, Post for Me
+clipper/studio.py    AI videos: script, scenes, voice, building the video
+clipper/higgsfield.py  the Higgsfield tool: prices, making clips, sign-in
+clipper/jobs.py      imports, cutting long videos, reformatting, test post
+clipper/analyze.py   finds moments in long videos, writes captions (Claude)
+clipper/render.py    9:16 video, word-by-word captions, headline
+clipper/money.py     views and payout progress
 clipper/gui.py + static/index.html   the dashboard
-clipper/jobs.py      VOD clipping, your own videos, test post, checks, self-test
-clipper/health.py    connection checks
-tests/               unit · integration · e2e · live
+data/studio/         your AI video projects
+data/clipper.db      every post and its links, including the ones from before the hub
 ```
