@@ -1,4 +1,4 @@
-"""Daily cleanup only removes the clipper's own leftovers, and health sampling never crashes."""
+"""Daily cleanup only removes the app's own leftovers, and health sampling never crashes."""
 import os
 import time
 
@@ -16,30 +16,31 @@ def touch(p, age_s, size=200_000):
     return p
 
 
-def test_cleanup_rules(cfg, tmp_path):
-    d = cfg.data_dir
+def test_cleanup_removes_only_the_apps_own_leftovers(cfg, tmp_path):
+    d, now = cfg.data_dir, time.time()
     db = DB(d / "clipper.db")
-    orphan = touch(d / "segments" / "kai_1" / "seg_a.ts", 7 * 3600)
-    recording = touch(d / "segments" / "kai_2" / "seg_b.ts", 60)          # being recorded now
     old_scratch = touch(d / "work" / "c_caps" / "s0001.png", 3 * DAY)
     new_scratch = touch(d / "work" / "d_caps" / "s0001.png", 3600)
     files = {}
-    for name, status, age in [("binned", "rejected", 4), ("binned_new", "rejected", 1), ("posted_old", "posted", 15),
-                              ("posted_new", "posted", 5), ("pending", "pending_review", 30)]:
-        f = touch(d / "clips" / f"{name}.mp4", age * DAY)
-        files[name] = f
-        db.add_clip(streamer="K", status=status, file=str(f), preview="", hook="h", created_at=time.time() - age * DAY)
+    for name, status, age in [("binned", "rejected", 9), ("binned_new", "rejected", 1), ("posted", "posted", 15),
+                              ("pending", "pending_review", 30)]:
+        files[name] = touch(d / "clips" / f"{name}.mp4", age * DAY)
+        db.add_clip(streamer="B", kind="cut", status=status, file=str(files[name]), created_at=now - age * DAY)
+    mine = touch(d / "inbox" / "holiday.mp4", 99 * DAY)                    # a library original in a binned post
     outside = touch(tmp_path / "outside.mp4", 99 * DAY)
-    db.add_clip(streamer="K", status="rejected", file=str(outside), hook="h", created_at=time.time() - 99 * DAY)
+    for f in (mine, outside):
+        db.add_clip(streamer="B", kind="post", status="rejected", file=str(f),
+                    media=[{"file": str(f), "kind": "video", "duration": 9}], created_at=now - 99 * DAY)
+    shared = touch(d / "clips" / "shared.mp4", 20 * DAY)                    # binned once, but used by a draft too
+    for status in ("rejected", "pending_review"):
+        db.add_clip(streamer="B", kind="cut", status=status, file=str(shared), created_at=now - 20 * DAY)
 
     res = cleanup(d, db, {})
-    assert not orphan.exists() and recording.exists()
     assert not old_scratch.exists() and new_scratch.exists()
     assert not files["binned"].exists() and files["binned_new"].exists()
-    assert files["posted_old"].exists() and files["posted_new"].exists()   # posted: delete_posted_videos' job
-    assert files["pending"].exists()                       # never touches clips awaiting review
-    assert outside.exists()                                 # never touches anything outside data/
-    assert res["freed_mb"] > 0 and res["removed"]["orphaned recordings"] == 1
+    assert files["posted"].exists() and files["pending"].exists() and shared.exists()
+    assert mine.exists() and outside.exists()
+    assert res["freed_mb"] > 0
 
 
 def test_health_sample_has_the_basics(cfg):
@@ -78,22 +79,13 @@ def test_posted_videos_are_deleted_once_every_platform_has_its_link(cfg):
     assert delete_posted_videos(d, db, cfg.raw)["files"] == 0                   # nothing twice
 
 
-def test_sessions_left_open_by_a_restart_are_closed(cfg):
+def test_posted_library_originals_are_kept(cfg):
+    from clipper.maintenance import delete_posted_videos
     d = cfg.data_dir
     db = DB(d / "clipper.db")
-    a = db.start_session("Lacy", "twitch", "1", "gta", "Grand Theft Auto VI")
-    b = db.start_session("Lacy", "twitch", "1", "gta", "Grand Theft Auto VI")      # restart: new row, a left open
-    db.touch_session(b)
-    assert db.close_orphan_sessions() == 2
-    rows = {r["id"]: r for r in db.all("SELECT * FROM sessions")}
-    assert rows[a]["ended_at"] == rows[b]["started_at"]                          # ends where the next one began
-    assert rows[b]["ended_at"] == rows[b]["last_seen"]
-    assert db.close_orphan_sessions() == 0
-
-
-def test_early_own_videos_count_as_originals(cfg):
-    db = DB(cfg.data_dir / "clipper.db")
-    own = db.add_clip(streamer="Blackframe", platform="manual", status="posted", hook="NEW GTA 6 CONTROVERSY")
-    stream = db.add_clip(streamer="Kai Cenat", platform="twitch", status="posted", hook="h")
-    assert db.label_own_videos() == 1
-    assert db.clip(own)["kind"] == "original" and db.clip(stream)["kind"] == "clip"
+    mine = touch(d / "inbox" / "mine.mp4", 60)
+    cid = db.add_clip(streamer="B", kind="post", status="posted", file=str(mine), platforms=["tiktok"],
+                      media=[{"file": str(mine), "kind": "video", "duration": 9}], posted_at=time.time() - 3600)
+    db.log_post(cid, "a", "tiktok", "https://t/1", True)
+    delete_posted_videos(d, db, cfg.raw)
+    assert mine.exists()

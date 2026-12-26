@@ -1,4 +1,7 @@
-"""Tiny SQLite store for sessions, clips and posts (thread-safe via a lock)."""
+"""Tiny SQLite store for posts (thread-safe via a lock).
+
+`clips` holds one row per post, `posts` one row per platform it went to. The table names, and the rows from
+when Blackframe clipped live streams, are kept as they were."""
 from __future__ import annotations
 
 import json
@@ -22,14 +25,21 @@ CREATE TABLE IF NOT EXISTS posts(
   posted_at REAL, url TEXT, ok INTEGER, error TEXT);
 """
 # Columns added after the first release: (table, column, type). Added in place on start-up.
-MIGRATIONS = [("clips", "kind", "TEXT DEFAULT 'clip'"),        # clip | original (your own video)
+MIGRATIONS = [("clips", "kind", "TEXT DEFAULT 'clip'"),        # see HUB_KINDS below
               ("clips", "campaign", "TEXT"),                    # campaign id the clip was posted for
               ("posts", "campaign", "TEXT"),
               ("posts", "pfm_post_id", "TEXT"),
               ("posts", "submitted_at", "REAL"),                # when you submitted the link to the campaign
               ("posts", "views", "INTEGER"),
               ("posts", "views_at", "REAL"),
-              ("sessions", "last_seen", "REAL")]               # last poll that saw the stream live
+              ("sessions", "last_seen", "REAL"),
+              # posts made in the hub
+              ("clips", "media", "TEXT"),                       # JSON [{file, kind, duration, width, height}]
+              ("clips", "platforms", "TEXT"),                   # JSON list; empty = every platform
+              ("clips", "scheduled_at", "REAL"),                # exact time; empty = next free queue slot
+              ("clips", "options", "TEXT")]                     # JSON: ai, paid, story, captions per platform
+# clip kind: post (made in Create) | cut (a clip from your long video) | clip, original (from before the hub)
+HUB_KINDS = "('post','cut')"
 # clip status: pending_review | approved | rejected | posting | posted | failed | expired
 
 
@@ -65,43 +75,25 @@ class DB:
     def end_session(self, sid):
         self.q("UPDATE sessions SET ended_at=? WHERE id=?", (time.time(), sid))
 
-    def touch_session(self, sid):
-        self.q("UPDATE sessions SET last_seen=? WHERE id=?", (time.time(), sid))
-
-    def close_orphan_sessions(self) -> int:
-        """Sessions a crash or restart left open: end them when they were last seen live (or, for rows from
-        before last_seen existed, when the same streamer's next session started, else their last clip)."""
-        return self.q(
-            "UPDATE sessions SET ended_at=COALESCE(last_seen,"
-            " (SELECT MIN(n.started_at) FROM sessions n WHERE n.streamer=sessions.streamer AND n.id>sessions.id),"
-            " (SELECT MAX(c.created_at) FROM clips c WHERE c.session_id=sessions.id), started_at)"
-            " WHERE ended_at IS NULL").rowcount
-
-    def label_own_videos(self) -> int:
-        """Your own videos made before the 'original' job existed were stored as clips (streamer Blackframe,
-        platform 'manual'): count them as originals."""
-        return self.q("UPDATE clips SET kind='original' WHERE streamer='Blackframe' AND "
-                      "platform IN ('manual','original') AND COALESCE(kind,'clip')!='original'").rowcount
-
     # clips
     def add_clip(self, **c) -> int:
         c.setdefault("created_at", time.time())
-        if isinstance(c.get("hashtags"), list):
-            c["hashtags"] = json.dumps(c["hashtags"])
+        for k in ("hashtags", "media", "platforms", "options"):
+            if isinstance(c.get(k), (list, dict)):
+                c[k] = json.dumps(c[k])
         cols = ",".join(c)
         return self.q(f"INSERT INTO clips({cols}) VALUES({','.join('?' * len(c))})",
                       tuple(c.values())).lastrowid
 
     def set_clip(self, cid, **fields):
+        for k in ("hashtags", "media", "platforms", "options"):
+            if isinstance(fields.get(k), (list, dict)):
+                fields[k] = json.dumps(fields[k])
         sets = ",".join(f"{k}=?" for k in fields)
         self.q(f"UPDATE clips SET {sets} WHERE id=?", (*fields.values(), cid))
 
     def clip(self, cid):
         r = self.all("SELECT * FROM clips WHERE id=?", (cid,))
-        return r[0] if r else None
-
-    def clip_by_msg(self, msg_id):
-        r = self.all("SELECT * FROM clips WHERE discord_msg_id=?", (str(msg_id),))
         return r[0] if r else None
 
     # posts

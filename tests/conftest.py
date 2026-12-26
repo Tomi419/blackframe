@@ -1,6 +1,6 @@
 """Shared fixtures for the testing pyramid.
 
-Layers (folder = marker):  unit/  →  integration/  →  e2e/  →  live/
+Layers (folder = marker):  unit/  →  integration/  →  live/
 Everything except live/ runs offline: the network is blocked and every external service is a fake, so the
 suite can never post to a real account or spend API credit by accident.
 """
@@ -18,15 +18,13 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-SECRET_VARS = ["POST_FOR_ME_API_KEY", "TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "KICK_CLIENT_ID",
-               "KICK_CLIENT_SECRET", "YOUTUBE_API_KEY", "ANTHROPIC_API_KEY", "DISCORD_BOT_TOKEN",
-               "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TWITCH_OAUTH_TOKEN"]
+SECRET_VARS = ["POST_FOR_ME_API_KEY", "ANTHROPIC_API_KEY", "DISCORD_BOT_TOKEN"]
 
 
 def pytest_collection_modifyitems(items):
     for it in items:
         layer = Path(str(it.fspath)).parent.name
-        if layer in ("unit", "integration", "e2e", "live"):
+        if layer in ("unit", "integration", "live"):
             it.add_marker(getattr(pytest.mark, layer))
 
 
@@ -141,12 +139,12 @@ def _encoders():
 def sample_video(tmp_path_factory):
     if not shutil.which("ffmpeg"):
         pytest.skip("ffmpeg not installed")
-    return make_video(tmp_path_factory.mktemp("media") / "stream.mp4")
+    return make_video(tmp_path_factory.mktemp("media") / "talk.mp4")
 
 
 @pytest.fixture
 def fake_words():
-    def make(t0, text="no way bro the cops just flipped my car chat clip that"):
+    def make(t0, text="and that is the one thing nobody ever tells you about this"):
         return [{"w": w, "s": round(t0 + i * 0.45, 2), "e": round(t0 + i * 0.45 + 0.35, 2)}
                 for i, w in enumerate(text.split())]
     return make

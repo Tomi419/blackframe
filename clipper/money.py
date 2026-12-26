@@ -1,13 +1,8 @@
-"""Money: paid clipping campaigns, and progress toward each platform's own payout programme.
+"""Results: post views, followers, and progress toward each platform's own payout programme.
 
-Two ways these accounts earn:
-  1. Clipping campaigns (Content Rewards and similar): pay per 1,000 views, or a share of a prize pool, from the
-     first approved clip. Each campaign has a brief: required caption text, a disclosure, which platforms count,
-     and the post link must be submitted within 30 minutes of posting. CampaignStore holds the campaigns you have
-     joined; the poster tags matching clips and Discord pings you with the link to submit.
-  2. Platform programmes (TikTok Creator Rewards, YouTube Partner Programme, X Original Content Rewards): need
-     follower and view thresholds first. MoneyTracker reads each account's post views from Post for Me's account
-     feed every few hours, works out how close each account is, and pings Discord once when one qualifies.
+MoneyTracker reads each account's post views from Post for Me's account feed every few hours, works out how
+close each account is to TikTok Creator Rewards, the YouTube Partner Programme and X's rewards, and pings Discord
+once when one qualifies.
 """
 from __future__ import annotations
 
@@ -21,9 +16,10 @@ from pathlib import Path
 
 import requests
 
+from .db import HUB_KINDS
+from .posts import PLATFORMS
+
 log = logging.getLogger("money")
-SUBMIT_WINDOW_MIN = 30          # Content Rewards: submit the link within 30 minutes of posting
-PLATFORMS = ("tiktok", "instagram", "youtube", "x")
 
 
 # ───────────────────────── platform programmes ─────────────────────────
@@ -49,8 +45,8 @@ def programmes(today: dt.date | None = None) -> dict:
                       "The numbers here count everyone, so treat them as a ceiling."},
         "instagram": {"programme": None, "followers": 0, "views": 0, "days": 30,
                       "followers_label": "followers", "views_label": "views in the last 30 days",
-                      "note": "Instagram has no open per-view payout in the UK. It earns through campaigns "
-                              "and brand deals."},
+                      "note": "Instagram has no open per-view payout in the UK. It earns through "
+                              "brand deals."},
     }
 
 
@@ -125,237 +121,6 @@ def post_key(url: str) -> str:
     m = re.search(r"(?:video|reel|reels|p|status|shorts)/([\w\-]+)", url or "") or \
         re.search(r"[?&]v=([\w\-]+)", url or "")
     return m.group(1) if m else ""
-
-
-# ───────────────────────── campaigns ─────────────────────────
-SEEDS = [
-    {"id": "kai-pool", "name": "Kai Cenat pool", "active": False,
-     "url": "https://contentrewards.com/c/discover/clipping", "streamers": ["Kai Cenat"],
-     "platforms": ["tiktok", "instagram", "youtube"], "disclosure": "#ad", "on_screen": "", "tags": "",
-     "rate_per_1000": 0.0, "pool": "$10,000 shared pool, split by views", "min_views": 0, "ends": "", "any_game": True, "brief": "",
-     "notes": "Find Kai's pool on Discover, read the brief, paste its required caption text into Tags, then "
-              "switch it on."},
-    {"id": "lacy-30-day", "name": "Lacy 30 Day pool", "active": False,
-     "url": "https://contentrewards.com/c/campaigns/4479e5e2-9a00-489e-8b0c-345834f37cc7",
-     "streamers": ["Lacy"], "platforms": ["tiktok", "instagram", "youtube"], "disclosure": "#ad",
-     "on_screen": "", "tags": "", "rate_per_1000": 0.0, "pool": "$25,000 shared pool, split by views",
-     "min_views": 1_000_000, "ends": "", "notes": "Rules at reachclipping.com/Lacy. You need 1,000,000 views "
-                                                  "across your approved clips to get any share."},
-    {"id": "core-pool", "name": "CORE pool", "active": False,
-     "url": "https://contentrewards.com/c/campaigns/2886f500-f062-48dd-a9b4-9de5725f8186",
-     "streamers": ["StableRonaldo", "Lacy"], "platforms": ["tiktok", "instagram", "youtube"],
-     "disclosure": "#ad", "on_screen": "", "tags": "", "rate_per_1000": 0.0,
-     "pool": "$20,000 shared pool, split by views", "min_views": 2_000_000, "ends": "",
-     "notes": "Clips of CORE members. You need 2,000,000 views across your approved clips to get any share."},
-]
-FIELDS = {"id": str, "name": str, "active": bool, "url": str, "streamers": list, "platforms": list,
-          "disclosure": str, "on_screen": str, "tags": str, "rate_per_1000": float, "pool": str,
-          "min_views": int, "ends": str, "notes": str, "any_game": bool, "brief": str, "past_videos_only": bool,
-          "source_channel": str}
-
-
-class CampaignError(ValueError):
-    pass
-
-
-def _slug(s: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "campaign"
-
-
-class CampaignStore:
-    """Campaigns you've joined, kept in data/campaigns.json (seeded switched off on first run)."""
-
-    def __init__(self, path: Path, streamer_names: list[str] | None = None):
-        self.path, self.names = Path(path), set(streamer_names or [])
-        self.lock = threading.Lock()
-        if not self.path.exists():
-            self._write(SEEDS)
-
-    def _write(self, items):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(items, indent=2))
-        tmp.replace(self.path)
-
-    def all(self) -> list[dict]:
-        try:
-            return json.loads(self.path.read_text())
-        except Exception:
-            return []
-
-    def get(self, cid: str) -> dict | None:
-        return next((c for c in self.all() if c["id"] == cid), None)
-
-    def validate(self, c: dict) -> dict:
-        out = {}
-        for k, typ in FIELDS.items():
-            default = [] if typ is list else (False if typ is bool else (0 if typ in (int, float) else ""))
-            if k == "any_game":
-                default = True        # campaigns pay for any clip of the streamer unless the brief says otherwise
-            v = c.get(k, default)
-            try:
-                if typ is bool:
-                    v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
-                elif typ is list:
-                    v = [x.strip() for x in (v if isinstance(v, list) else str(v).split(",")) if str(x).strip()]
-                elif typ in (int, float):
-                    v = typ(float(str(v).replace(",", "").replace("$", "") or 0))
-                else:
-                    v = str(v).strip()
-            except (TypeError, ValueError):
-                raise CampaignError(f"{k} must be a {typ.__name__}")
-            out[k] = v
-        if not out["name"]:
-            raise CampaignError("give the campaign a name")
-        out["id"] = out["id"] or _slug(out["name"])
-        bad = [p for p in out["platforms"] if p not in PLATFORMS]
-        if bad or not out["platforms"]:
-            raise CampaignError(f"platforms must be some of {', '.join(PLATFORMS)}")
-        if self.names and (unknown := [s for s in out["streamers"] if s not in self.names]):
-            raise CampaignError(f"unknown streamer {', '.join(unknown)}")
-        if not out["streamers"]:
-            raise CampaignError("pick at least one streamer")
-        if out["ends"]:
-            try:
-                dt.date.fromisoformat(out["ends"])
-            except ValueError:
-                raise CampaignError("end date must look like 2026-11-30")
-        if out["url"] and not out["url"].startswith("https://"):
-            raise CampaignError("campaign link must start with https://")
-        if out["rate_per_1000"] < 0 or out["min_views"] < 0:
-            raise CampaignError("rate and minimum views can't be negative")
-        out["disclosure"], out["on_screen"] = out["disclosure"][:60], out["on_screen"][:60]
-        out["tags"], out["notes"] = out["tags"][:300], out["notes"][:600]
-        out["brief"] = out["brief"][:2000]
-        out["source_channel"] = out["source_channel"][:200]
-        return out
-
-    def upsert(self, c: dict) -> dict:
-        c = self.validate(c)
-        with self.lock:
-            items = [x for x in self.all() if x["id"] != c["id"]]
-            items.append(c)
-            self._write(items)
-        return c
-
-    def delete(self, cid: str) -> bool:
-        with self.lock:
-            items = self.all()
-            keep = [x for x in items if x["id"] != cid]
-            self._write(keep)
-        return len(keep) != len(items)
-
-    @staticmethod
-    def is_live(c: dict, today: dt.date | None = None) -> bool:
-        if not c.get("active"):
-            return False
-        if c.get("ends"):
-            try:
-                return (today or dt.date.today()) <= dt.date.fromisoformat(c["ends"])
-            except ValueError:
-                return False
-        return True
-
-    def live_for(self, streamer: str, today: dt.date | None = None, live_streams: bool = False) -> list[dict]:
-        """Running campaigns for a streamer. live_streams=True leaves out campaigns whose brief only accepts
-        clips of past videos (e.g. "from the CORE YouTube channel only"), which are clipped with Tools instead."""
-        return [c for c in self.all() if self.is_live(c, today) and streamer in c.get("streamers", [])
-                and not (live_streams and c.get("past_videos_only"))]
-
-    def prune(self, today: dt.date | None = None) -> list[str]:
-        """Delete campaigns whose end date has passed, so finished ones don't clutter the list."""
-        today = today or dt.date.today()
-        with self.lock:
-            items = self.all()
-            gone = []
-            for c in items:
-                try:
-                    if c.get("ends") and dt.date.fromisoformat(c["ends"]) < today:
-                        gone.append(c["name"])
-                except ValueError:
-                    pass
-            if gone:
-                self._write([c for c in items if c["name"] not in gone])
-        return gone
-
-    def for_row(self, clip: dict, today: dt.date | None = None) -> list[dict]:
-        """The live campaigns a clip goes to: the ones Claude said it meets (stored on the clip when it was
-        made); older clips with nothing stored fall back to the streamer's campaign."""
-        if (clip.get("kind") or "clip") != "clip":
-            return []
-        if clip.get("campaign") is None:
-            c = self.for_clip(clip["streamer"], today)
-            return [c] if c else []
-        if clip.get("platform") == "vod":   # past videos: whatever was stored when the clip was made
-            live = {c["id"]: c for c in self.all() if self.is_live(c, today)}
-        else:
-            live = {c["id"]: c for c in self.live_for(clip["streamer"], today, live_streams=True)}
-        return [live[i] for i in ids_of(clip["campaign"]) if i in live]
-
-    def for_clip(self, streamer: str, today: dt.date | None = None) -> dict | None:
-        """The live campaign this streamer's clips go to (one per clip: briefs want a fresh edit per campaign)."""
-        live = [c for c in self.all() if self.is_live(c, today) and streamer in c.get("streamers", [])]
-        live.sort(key=lambda c: -(c.get("rate_per_1000") or 0))
-        return live[0] if live else None
-
-
-NEVER_RECORD = ("slots", "casino", "gambling", "poker", "blackjack", "roulette", "stake", "sportsbook")
-
-
-def _as_list(c) -> list[dict]:
-    return [] if not c else (list(c) if isinstance(c, (list, tuple)) else [c])
-
-
-def campaign_ctx(camps) -> str:
-    """What Claude is told about this streamer's live campaigns when picking moments."""
-    camps = _as_list(camps)
-    if not camps:
-        return ""
-    lines = ["This streamer has paid campaigns. For each pick, list in \"campaigns\" the id of every campaign whose "
-             "brief the moment fully meets (who must be on screen, who must be the main focus, what's banned). "
-             "Leave it empty if it meets none: the clip can still post normally. Put any hashtags a brief requires "
-             "(for example one for each person featured) in hashtags, and mention who's in it by name in the "
-             "caption. Captions must not mislead or claim anything the clip doesn't show."]
-    for c in camps:
-        brief = c.get("brief") or "(no brief pasted: the streamer's best, most self-explanatory moments)"
-        lines.append(f'- id "{c["id"]}" ({c["name"]}): {brief}')
-    return "\n".join(lines)
-
-
-def campaign_records(camps, category: str, title: str) -> bool:
-    """A live campaign that pays for any of this streamer's content records outside GTA 6 too, never gambling."""
-    if not any(c.get("any_game", True) for c in _as_list(camps)):
-        return False
-    text = f"{category} {title}".lower()
-    return not any(w in text for w in NEVER_RECORD)
-
-
-def default_campaigns(camps) -> list[dict]:
-    """Without Claude to check the brief, only campaigns about this one streamer are assumed to fit
-    (group campaigns like CORE need two members on screen, which only Claude can see)."""
-    return [c for c in _as_list(camps) if len(c.get("streamers", [])) == 1]
-
-
-def campaign_caption(base_caption: str, camps, streamer: str = "") -> str:
-    """Disclosure first (when a brief asks for one), the streamer's name in the caption, then every brief's
-    required text once."""
-    camps = _as_list(camps)
-    head, _, tags = base_caption.partition("\n\n")
-    if streamer and streamer.lower() not in base_caption.lower():
-        head = f"{streamer}: {head}"
-    for disc in dict.fromkeys(c.get("disclosure", "").strip() for c in camps):
-        if disc and not head.lower().startswith(disc.lower()):
-            head = f"{disc} {head}"
-    extra = []
-    for c in camps:
-        for t in c.get("tags", "").split():
-            if t.lower() not in base_caption.lower() and t.lower() not in (x.lower() for x in extra):
-                extra.append(t)
-    tail = " ".join(x for x in (" ".join(extra), tags) if x)
-    return f"{head}\n\n{tail}".strip()
-
-
-def ids_of(field) -> list[str]:
-    return [x for x in (field or "").split(",") if x]
 
 
 # ───────────────────────── tracker ─────────────────────────
@@ -520,8 +285,9 @@ class MoneyTracker(threading.Thread):
         sent = st.setdefault("reach_alerts", {})
         now = time.time()
         for plat in PLATFORMS:
-            rows = self.db.all("SELECT clip_id, views FROM posts WHERE platform=? AND ok=1 AND views IS NOT NULL "
-                               "AND posted_at<? ORDER BY posted_at", (plat, now - 86400))
+            rows = self.db.all("SELECT p.clip_id, p.views FROM posts p JOIN clips c ON c.id=p.clip_id WHERE "
+                               f"c.kind IN {HUB_KINDS} AND p.platform=? AND p.ok=1 AND p.views IS NOT NULL "
+                               "AND p.posted_at<? ORDER BY p.posted_at", (plat, now - 86400))
             if len(rows) < 8:
                 continue
             recent, earlier = [r["views"] for r in rows[-4:]], sorted(r["views"] for r in rows[:-4])
@@ -534,7 +300,7 @@ class MoneyTracker(threading.Thread):
                          "x": "X → Settings → Your account / any notices"}.get(plat, plat)
                 self.n.error(f"⚠️ {plat}: the last 4 posts got {', '.join(map(str, recent))} views after a day, "
                              f"against the usual ~{usual}. That looks like reduced reach. Check {where} for a "
-                             f"warning or restriction, and tell me what it says.")
+                             f"warning or restriction.")
                 log.warning("possible reach restriction on %s: recent %s vs usual %s", plat, recent, usual)
         self._save(st)
 
@@ -567,7 +333,7 @@ class MoneyTracker(threading.Thread):
         self._save(st)
 
     def run(self):
-        hours = float(self.cfg.raw.get("money", {}).get("refresh_hours", 6))
+        hours = float(self.cfg.raw.get("results", {}).get("refresh_hours", 6))
         self.stop_evt.wait(120)                      # let the poster load accounts first
         while not self.stop_evt.is_set():
             try:
@@ -585,31 +351,23 @@ class MoneyTracker(threading.Thread):
         self.kick.set()
 
 
-def campaign_rows(store: CampaignStore, db) -> list[dict]:
-    rows = []
-    for c in store.all():
-        posts = db.all("SELECT p.*, c.hook FROM posts p JOIN clips c ON c.id=p.clip_id WHERE "
-                       "instr(','||p.campaign||',', ?)>0 AND p.ok=1 ORDER BY p.posted_at DESC", (f",{c['id']},",))
-        views = sum(p["views"] or 0 for p in posts if p.get("submitted_at"))
-        est = round(views / 1000 * c["rate_per_1000"], 2) if c["rate_per_1000"] else None
-        rows.append({**c, "live": CampaignStore.is_live(c), "posts": len(posts),
-                     "submitted": sum(1 for p in posts if p.get("submitted_at")), "submitted_views": views,
-                     "estimate": est, "min_reached": (views >= c["min_views"]) if c["min_views"] else None})
-    rows.sort(key=lambda r: (not r["live"], r["name"].lower()))
-    return rows
+def top_posts(db, days: int = 30, limit: int = 10) -> list[dict]:
+    """The hub's best posts by views across every platform."""
+    return db.all("SELECT c.id, c.hook, c.yt_title, c.caption, c.posted_at, SUM(p.views) views, "
+                  "GROUP_CONCAT(p.platform || ':' || COALESCE(p.views, 0)) split FROM clips c JOIN posts p ON "
+                  f"p.clip_id=c.id WHERE c.kind IN {HUB_KINDS} AND p.ok=1 AND p.views IS NOT NULL AND c.posted_at>? "
+                  "GROUP BY c.id ORDER BY views DESC LIMIT ?", (time.time() - days * 86400, limit))
 
 
-def submit_queue(store: CampaignStore, db, now: float | None = None) -> list[dict]:
-    """Campaign posts still inside their 30-minute submission window, oldest deadline first."""
-    now = now or time.time()
-    out = []
-    for p in db.all("SELECT p.*, c.hook, c.streamer FROM posts p JOIN clips c ON c.id=p.clip_id "
-                    "WHERE p.campaign IS NOT NULL AND p.campaign!='' AND p.ok=1 AND p.submitted_at IS NULL "
-                    "AND p.posted_at>? ORDER BY p.posted_at", (now - 6 * 3600,)):
-        camps = [store.get(i) or {"name": i, "url": ""} for i in ids_of(p["campaign"])]
-        deadline = p["posted_at"] + SUBMIT_WINDOW_MIN * 60
-        out.append({**p, "campaigns": [{"name": c["name"], "url": c.get("url", "")} for c in camps],
-                    "campaign_name": ", ".join(c["name"] for c in camps),
-                    "campaign_url": camps[0].get("url", "") if camps else "", "deadline": deadline,
-                    "late": now > deadline})
-    return out
+def best_hours(db, days: int = 90, least: int = 12) -> list[dict]:
+    """Average views by the hour a post went out, once there are enough posts for it to mean something."""
+    rows = db.all(f"SELECT p.posted_at, p.views FROM posts p JOIN clips c ON c.id=p.clip_id WHERE c.kind IN "
+                  f"{HUB_KINDS} AND p.ok=1 AND p.views IS NOT NULL AND p.posted_at BETWEEN ? AND ?",
+                  (time.time() - days * 86400, time.time() - 86400))
+    if len(rows) < least:
+        return []
+    by: dict[int, list] = {}
+    for r in rows:
+        by.setdefault(time.localtime(r["posted_at"]).tm_hour, []).append(r["views"])
+    out = [{"hour": h, "avg": round(sum(v) / len(v)), "posts": len(v)} for h, v in by.items() if len(v) >= 3]
+    return sorted(out, key=lambda r: -r["avg"])[:3]

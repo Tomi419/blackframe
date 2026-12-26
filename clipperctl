@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Control the clipper's background service (macOS launchd).
-#   ./clipperctl install | uninstall | start | stop | restart | status | logs | check | test FILE "Streamer"
+# Control Blackframe's background service (macOS launchd).
+#   ./clipperctl install | uninstall | start | stop | restart | status | logs | check | update | selftest
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-LABEL="com.gta6clipper"
+LABEL="com.blackframeclipper"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
 PY="$DIR/.venv/bin/python"
@@ -15,7 +15,7 @@ write_plist() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <!-- caffeinate -is keeps the Mac from idle-sleeping while the clipper runs -->
+  <!-- caffeinate -is keeps the Mac from idle-sleeping while Blackframe runs -->
   <key>ProgramArguments</key><array>
     <string>/usr/bin/caffeinate</string><string>-is</string>
     <string>$PY</string><string>-m</string><string>clipper</string><string>run</string>
@@ -36,7 +36,7 @@ EOF
 }
 
 case "${1:-}" in
-  install)   OUT="$HOME/Documents/gta6-clipper/install-output.txt"
+  install)   OUT="$HOME/Claude-Projects/blackframe-clipper-source/install-output.txt"
              { write_plist; launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; sleep 1
              echo "== starting service"
              launchctl bootstrap "$DOMAIN" "$PLIST" 2>&1 || { echo "bootstrap refused, trying load -w"; launchctl load -w "$PLIST" 2>&1; }
@@ -56,18 +56,26 @@ case "${1:-}" in
   restart)   launchctl kickstart -k "$DOMAIN/$LABEL" && echo restarted ;;
   status)    { launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|pid =|last exit" || echo "not running"
                cd "$DIR" && "$PY" -m clipper status; tail -n 40 "$DIR/logs/clipper.log" 2>/dev/null; } \
-               2>&1 | tee "$HOME/Documents/gta6-clipper/status-output.txt" ;;
+               2>&1 | tee "$HOME/Claude-Projects/blackframe-clipper-source/status-output.txt" ;;
   logs)      tail -n 100 -f "$DIR/logs/clipper.log" ;;
-  check)     cd "$DIR" && "$PY" -m clipper check 2>&1 | tee "$HOME/Documents/gta6-clipper/check-output.txt" ;;
-  test)      cd "$DIR" && "$PY" -m clipper test-clip "$2" --streamer "${3:-Kai Cenat}" ;;
+  check)     cd "$DIR" && "$PY" -m clipper check 2>&1 | tee "$HOME/Claude-Projects/blackframe-clipper-source/check-output.txt" ;;
   transcribe) cd "$DIR" && "$PY" -m clipper transcribe "$2" ;;
-  test-post) cd "$DIR" && "$PY" -m clipper test-post 2>&1 | tee "$HOME/Documents/gta6-clipper/test-post-output.txt" ;;
-  update)    rsync -a --exclude .venv --exclude data --exclude logs "$HOME/Documents/gta6-clipper/" "$DIR/"
+  test-post) cd "$DIR" && "$PY" -m clipper test-post 2>&1 | tee "$HOME/Claude-Projects/blackframe-clipper-source/test-post-output.txt" ;;
+  update)    SRC="$HOME/Claude-Projects/blackframe-clipper-source"
+             # keep the version being replaced: unpack the newest file in backups/ over this folder to go back
+             mkdir -p "$DIR/backups"
+             (cd "$DIR" && tar czf "backups/code-$(date +%Y%m%d-%H%M%S).tgz" --exclude __pycache__ clipper tests *.yaml *.txt *.ini *.sh clipperctl)
+             sqlite3 "$DIR/data/clipper.db" ".backup '$DIR/backups/clipper-before-update.db'" || true
+             # keys, your library and post history stay as they are here: only code is replaced
+             rsync -a --delete --exclude __pycache__ "$SRC/clipper" "$SRC/tests" "$DIR/"
+             for f in clipperctl setup_mac.sh config.yaml requirements.txt pytest.ini README.md .env.example; do
+               cp -p "$SRC/$f" "$DIR/$f.new" && mv "$DIR/$f.new" "$DIR/$f"
+             done
              "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
              "$DIR/.venv/bin/pip" install -q -U yt-dlp            # YouTube changes often; keep the downloader current
              command -v deno >/dev/null || { command -v brew >/dev/null && brew install deno; }   # yt-dlp needs it for YouTube
              launchctl kickstart -k "$DOMAIN/$LABEL" 2>/dev/null && echo "updated and restarted" || echo "updated" ;;
-  selftest)  shift; cd "$DIR" && "$PY" -m clipper selftest "$@" 2>&1 | tee "$HOME/Documents/gta6-clipper/selftest-output.txt" ;;
+  selftest)  shift; cd "$DIR" && "$PY" -m clipper selftest "$@" 2>&1 | tee "$HOME/Claude-Projects/blackframe-clipper-source/selftest-output.txt" ;;
   open)      open "http://localhost:8787" ;;
-  *) echo "usage: ./clipperctl install|uninstall|start|stop|restart|status|logs|check|test FILE \"Streamer\"|transcribe FILE|test-post|update|open|selftest"; exit 1 ;;
+  *) echo "usage: ./clipperctl install|uninstall|start|stop|restart|status|logs|check|transcribe FILE|test-post|update|open|selftest"; exit 1 ;;
 esac

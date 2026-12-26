@@ -3,579 +3,939 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GTA 6 Clipper</title>
+<title>Blackframe</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='196 196 632 632'%3E%3Crect x='196' y='196' width='632' height='632' rx='120' fill='black'/%3E%3Cg fill='%23fb342d'%3E%3Cpath d='M286 286h133v54h-79v344h79v54H286zM605 286h133v452H605v-54h79V340h-79z'/%3E%3Ccircle cx='624' cy='400' r='29.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0BAMAAADP4xsBAAAAMFBMVEX7NC3yMivhLijgLijeLifdLSfaLSfULCbHKSPGKSO/JyK9JyGeIBxdExAaBQQAAADPROewAAABP0lEQVR4nO3bMU4CQRjF8TcC0m5LoKC3sbAXo71X4ATGA1DS2XgDPYHxCvaeAQosLNSsiiRWS7FbsGacXSZ8Ucj/NZPZvPyymWy+YjfrMlllz0yGhoaGhoaGhoaGhoaG3ln6061m31c5KVUGtenNBBoaeq00fRedJKl7u7r7kas0Xxfn69H5q67xWeCWjor1+/fKdp419Kbot0lVw/vw1chzR71ZuBJ5168d6enChP6SpBsTeipJ89SCvpYkWdDZvRldDMPEgNZljU4kPZSkdt+CPpCkdrgTSTcSSQ8mtHvpu7vDcCd2hjQm70lFJXryuSr5X85raGhoaGhoaGhoaGhoaGhoaGjoigQ+VI16xe7UU3lM83URsDNPPkqNlq8yKFWOfZXtPGto6F2kHT9aQENDQ0NDQ0NDQ0NDQ/8NvQT5IGDC6FEkvwAAAABJRU5ErkJggg==">
 <style>
 :root{
-  --night:#1c1838; --panel:#26204a; --panel-2:#2f2858; --line:#3d3570;
-  --text:#f3efff; --muted:#a9a0d6;
-  --pink:#ff5fa2; --amber:#ffb547; --teal:#34d8c4; --live:#ff3355;
-  --display:"Montserrat","Avenir Next",-apple-system,system-ui,sans-serif;
-  --body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
-  --r-s:6px; --r-m:12px; --r-phone:22px;
+  color-scheme:dark;
+  --bg:#0b0b0c; --card:#151517; --raise:#1f1f23; --hover:#2a2a2f; --line:#29292e; --ink:#f5f5f6; --soft:#a6a6ae;
+  --accent:#86a9ff; --bad:#ff968c; --bad-bg:#371917; --warn:#f2c57f; --good:#7fd6a8;
+  --display:-apple-system,"SF Pro Display","Inter",system-ui,sans-serif;
+  --body:-apple-system,"SF Pro Text","Inter",system-ui,sans-serif;
 }
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--night);color:var(--text);font:15px/1.5 var(--body)}
-a{color:var(--amber)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
-nav{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
-.brand{font:800 19px/1.15 var(--display);margin:0 8px 22px;letter-spacing:-.01em}
-.brand small{display:block;font:500 12px var(--body);color:var(--muted);margin-top:4px;letter-spacing:0}
-nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:var(--r-s);display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-weight:500}
-nav button:hover{background:var(--panel-2);color:var(--text)}
-nav button[aria-current=page]{background:var(--panel-2);color:var(--text);box-shadow:inset 3px 0 0 var(--pink)}
-.pill{min-width:22px;padding:1px 7px;border-radius:99px;background:var(--pink);color:#1c1838;font-weight:700;font-size:12px;text-align:center}
-.pill:empty{display:none}
-.navfoot{margin-top:auto;font-size:12.5px;color:var(--muted);padding:8px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:1px}
-.dot.on{background:var(--live);box-shadow:0 0 0 0 rgba(255,51,85,.6);animation:pulse 1.8s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(255,51,85,0)}100%{box-shadow:0 0 0 0 rgba(255,51,85,0)}}
-@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
-main{padding:28px 34px 60px;max-width:1500px}
-h1{font:800 30px/1.1 var(--display);margin:0 0 6px;letter-spacing:-.015em}
-h2{font:700 18px var(--display);margin:30px 0 12px}
-.lead{color:var(--muted);margin:0 0 22px;max-width:70ch}
-.strip{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
-.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13.5px;display:flex;align-items:center;gap:6px}
-.chip b{font-weight:650}
-.btn{border:0;border-radius:var(--r-s);padding:9px 16px;font-weight:650;cursor:pointer;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
-.btn:hover{border-color:var(--muted)}
-.btn.go{background:var(--teal);color:#0f2b28;border-color:var(--teal)}
-.btn.no{background:transparent;color:var(--text)}
-.btn.no:hover{border-color:var(--live);color:#ffb3c0}
-.btn.primary{background:var(--pink);color:#2a0d1c;border-color:var(--pink)}
-.btn:disabled{opacity:.5;cursor:default}
-/* review: the phone frames are the signature */
-.queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:26px}
-.clip{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:16px;display:flex;flex-direction:column;gap:12px}
-.clip.sel{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
-.clip.test{border-style:dashed}
-.phone{position:relative;aspect-ratio:9/16;width:100%;max-width:270px;margin:0 auto;border-radius:var(--r-phone);overflow:hidden;background:#000;border:6px solid #0d0b1c;box-shadow:0 0 0 1px var(--line)}
-.phone video{width:100%;height:100%;object-fit:cover;display:block}
-.score{position:absolute;top:10px;left:10px;font:800 15px var(--display);padding:3px 9px;border-radius:99px;background:rgba(28,24,56,.85)}
-.score.hi{color:var(--teal)} .score.mid{color:var(--amber)} .score.lo{color:#ffb3c0}
-.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
-.meta b{color:var(--text);font-weight:650}
-.hook{font:800 16px/1.25 var(--display)}
-.why{font-size:13.5px;color:var(--muted);margin:0}
-label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
-label.f input,label.f textarea,label.f select{background:var(--night);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 10px;font-size:14px;resize:vertical}
-.actions{display:flex;gap:10px}
-.actions .btn{flex:1}
-.empty{border:1px dashed var(--line);border-radius:var(--r-m);padding:40px;text-align:center;color:var(--muted)}
-.empty h3{font:700 18px var(--display);color:var(--text);margin:0 0 6px}
-/* live */
-.streamers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
-.st{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;display:flex;flex-direction:column;gap:10px}
-.st.live{border-color:rgba(255,51,85,.6)}
-.st h3{font:800 20px var(--display);margin:0;display:flex;justify-content:space-between;align-items:center}
-.st .title{font-size:14px;margin:0}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:0}
-.kv dt{color:var(--muted)} .kv dd{margin:0}
-.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel-2);color:var(--muted)}
-.tag.gta{background:var(--amber);color:#2b1a00}
-.tag.rec{background:var(--live);color:#fff}
-.err{color:#ffb3c0;font-size:13px}
-.switch{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);cursor:pointer}
-.switch input{width:34px;height:20px;appearance:none;background:var(--line);border-radius:99px;position:relative;cursor:pointer;margin:0}
-.switch input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:left .15s}
-.switch input:checked{background:var(--teal)}
-.switch input:checked::after{left:17px}
-/* tables */
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-.ok{color:var(--teal)} .bad{color:#ffb3c0}
-/* tools */
-.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;display:flex;flex-direction:column;gap:10px}
-.card h3{font:700 17px var(--display);margin:0}
-.card .btn{align-self:flex-start}
-.card p{margin:0;color:var(--muted);font-size:14px}
-.row3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
-.row3 > *{min-width:0}
-label.f input,label.f select{min-width:0;width:100%}
-pre.log{background:#120f26;border:1px solid var(--line);border-radius:var(--r-s);padding:12px;font:12.5px/1.5 ui-monospace,Menlo,monospace;max-height:420px;overflow:auto;white-space:pre-wrap;margin:0}
-.checks li{list-style:none;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
-.checks{padding:0;margin:0}
-.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.toast{position:fixed;bottom:22px;right:22px;background:var(--panel-2);border:1px solid var(--line);border-left:4px solid var(--teal);padding:12px 16px;border-radius:var(--r-s);max-width:380px;display:none}
-.toast.bad{border-left-color:var(--live)}
-.keys{font-size:12.5px;color:var(--muted)} kbd{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font:12px ui-monospace,Menlo,monospace}
-document.addEventListener("click", async e => {
-  const id = e.target.dataset && e.target.dataset.repost; if (!id) return;
-  try { const j = await api(`/api/clips/${id}/repost`, {}); toast(j.platforms.length ? `Posting #${id} again to ${j.platforms.join(", ")}` : "Nothing failed on that clip"); } catch (err) { toast(err.message, true); }
-});
-
-/* money */
-.meter{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;font-size:13.5px}
-.meter .bar{grid-column:1 / -1;height:8px;border-radius:99px;background:var(--night);overflow:hidden;border:1px solid var(--line)}
-.meter .bar i{display:block;height:100%;background:var(--amber);border-radius:99px}
-.meter .bar i.full{background:var(--teal)}
-.meter b{font-weight:650}
-.prog{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.prog .card.yes{border-color:var(--teal)}
-.inline{display:flex;gap:8px;align-items:center}
-.inline input{width:160px;background:var(--night);border:1px solid var(--line);border-radius:var(--r-s);padding:5px 8px}
-.late{color:#ffb3c0;font-weight:650}
-.soon{color:var(--amber);font-weight:650}
-.tag.camp{background:var(--teal);color:#0f2b28}
-.tag.own{background:var(--pink);color:#2a0d1c}
-.checks2{display:flex;flex-wrap:wrap;gap:6px 14px}
-.checks2 label{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--text)}
-progress{width:100%;accent-color:var(--pink)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
-@media (max-width:820px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.brand{width:100%;margin-bottom:8px}.navfoot{display:none}main{padding:20px 16px}}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.i.logo{fill:currentColor;stroke:none;width:16px;height:16px}
+.app{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100vh}
+/* navigation */
+nav{padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line)}
+.brand{margin:2px 10px 20px}
+.brand svg{display:block;width:100%;max-width:164px}
+.brand .mark{display:none}
+nav button{all:unset;box-sizing:border-box;cursor:pointer;min-height:38px;padding:0 10px;border-radius:9px;display:flex;align-items:center;gap:11px;color:var(--soft);font-weight:510;font-size:14.5px}
+nav button:hover{color:var(--ink);background:var(--card)}
+nav button[aria-current=page]{background:var(--raise);color:var(--ink)}
+nav button:focus-visible{outline:2px solid var(--accent)}
+nav button span{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+nav .find{border:1px solid var(--line);margin-bottom:14px}
+nav .find span{color:var(--soft)}
+nav hr{border:0;height:1px;margin:7px 0}
+nav .foot{margin:auto 0 0;padding:0 10px;font-size:13px;color:var(--soft)}
+main{padding:26px 32px 72px;max-width:1440px;width:100%}
+h1{font:640 26px/1.2 var(--display);letter-spacing:-.022em;margin:0}
+h2{font:600 16px/1.3 var(--display);letter-spacing:-.01em;margin:0}
+section>h2,#r-body>h2,#v-list>h2{margin:32px 0 14px}
+.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:38px;margin-bottom:22px}
+.head h1{margin-right:auto}
+.note{color:var(--soft);font-size:14px;margin:0;max-width:68ch}
+.card{background:var(--card);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.banner{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:10px 12px 10px 16px;margin-bottom:20px;display:flex;gap:14px;align-items:center;justify-content:space-between}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* controls */
+.btn{border:0;background:var(--raise);border-radius:9px;min-height:38px;padding:0 14px;font-weight:560;font-size:14.5px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .12s}
+.btn:hover{background:var(--hover)}
+.btn.go{background:#fff;color:#0b0b0c}
+.btn.go:hover{background:#dcdce0}
+.btn.small{min-height:32px;padding:0 11px;font-size:13.5px;border-radius:8px}
+.btn.quiet{background:none;color:var(--soft)}
+.btn.quiet:hover{background:var(--raise);color:var(--ink)}
+.btn.ico{padding:0;width:32px;min-height:32px;border-radius:8px}
+.btn svg.i{width:16px;height:16px}
+.btn:disabled{opacity:.45;cursor:default}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:560}
+label.f small{font-weight:400;color:var(--soft);font-size:13px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select{background:var(--raise);border:1px solid transparent;border-radius:9px;padding:8px 11px;min-height:38px;width:100%;font-weight:400;font-size:15px}
+input:hover,textarea:hover,select:hover{border-color:var(--line)}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--accent)!important}
+::placeholder{color:#85858e;opacity:1}
+textarea{resize:vertical;min-height:80px;display:block}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:17px;height:17px;margin:0;flex:none}
+label.c{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:14.5px}
+label.c input{margin-top:2px}
+label.c small{display:block;color:var(--soft);font-size:13px}
+/* switches: the same checkboxes, drawn as toggles */
+.sw input[type=checkbox]{appearance:none;width:34px;height:20px;border-radius:20px;background:#3a3a41;position:relative;order:2;margin:1px 0 0 auto;cursor:pointer;transition:background .15s}
+.sw input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input[type=checkbox]:checked{background:var(--accent)}
+.sw input[type=checkbox]:checked::after{transform:translateX(14px)}
+.sw input[type=checkbox]:disabled{opacity:.35;cursor:default}
+details summary{cursor:pointer;font-weight:560;font-size:14.5px;color:var(--soft)}
+details summary:hover,details[open]>summary{color:var(--ink)}
+details[open]>summary{margin-bottom:12px}
+details .stack{display:flex;flex-direction:column;gap:12px}
+kbd{font:500 13px/1 var(--body);color:var(--soft)}
+/* pictures: every still and video sits in a black frame */
+.shot{background:#000;border-radius:10px;aspect-ratio:9/16;overflow:hidden;display:block;width:100%;position:relative}
+.shot img,.shot video{width:100%;height:100%;object-fit:contain;display:block}
+.shot .play{all:unset;position:absolute;inset:0;display:grid;place-items:center;cursor:pointer}
+.shot .play svg{width:44px;height:44px;padding:13px 11px 13px 14px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;fill:currentColor;box-sizing:border-box;transition:transform .15s}
+.shot .play:hover svg{transform:scale(1.1)}
+.shot .play:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+.words{aspect-ratio:9/16;border-radius:10px;background:#000;padding:18px;overflow:hidden;font:600 17px/1.35 var(--display);letter-spacing:-.01em;overflow-wrap:anywhere;display:flex;align-items:center}
+/* composer */
+.compose{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+#create .compose{grid-template-columns:270px minmax(0,1fr) 330px}
+.col{display:flex;flex-direction:column;gap:16px}
+.side{position:sticky;top:24px}
+.drop{aspect-ratio:9/16;border-radius:14px;border:1.5px dashed #46464e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--soft);text-align:center;padding:18px;font-size:14.5px}
+.drop .btn{width:100%;max-width:180px}
+.drop.over,.over .drop{border-color:var(--accent);background:var(--card)}
+.drop.slim{aspect-ratio:auto;flex-direction:row;padding:0;border:0}
+.drop.slim>span{display:none}
+#c-stage .shot{border-radius:14px}
+.tray{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{position:relative}
+.tile .shot{aspect-ratio:1;border-radius:8px}
+.tile .shot .play{display:none}
+#c-stage{position:relative}
+#c-stage .x,.tile button.x,.tile button.mv{all:unset;position:absolute;top:3px;width:24px;height:24px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;cursor:pointer;display:grid;place-items:center}
+#c-stage .x{top:8px;right:8px;width:32px;height:32px;border-radius:8px}.tile button.x{right:3px}.tile button.mv{left:3px}
+.tile button svg.i{width:14px;height:14px}
+.tile button:focus-visible{outline:2px solid var(--accent)}
+#c-caption{min-height:190px;font-size:16px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plats{display:grid;gap:12px}
+.plat{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:0 11px;cursor:pointer}
+.plat b{font-weight:560;font-size:14.5px}
+.plat small{color:var(--soft);font-size:13px;grid-column:2;overflow-wrap:anywhere}
+.plat small.why{color:var(--warn)}
+.plat input[type=checkbox]{grid-column:3;grid-row:1/span 2}
+.plat.off svg,.plat.off b{color:var(--soft)}
+.rule{border-top:1px solid var(--line);padding-top:14px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--raise);border-radius:10px;padding:3px}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;width:100%!important;height:100%!important;cursor:pointer}
+.seg span{display:block;text-align:center;padding:6px 4px;border-radius:7px;font-size:14px;font-weight:560;color:var(--soft)}
+.seg input:checked+span{background:#45454d;color:#fff}
+.seg input:focus-visible+span{outline:2px solid var(--accent)}
+.when{display:grid;gap:10px}
+.send{display:grid;grid-template-columns:1fr auto;gap:8px}
+.pv{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;margin:0;color:var(--soft);max-height:220px;overflow:auto}
+.tabs{display:flex;gap:4px}
+.tabs button{all:unset;cursor:pointer;min-height:30px;padding:0 10px;font-size:13.5px;color:var(--soft);font-weight:560;border-radius:8px;display:flex;align-items:center;gap:7px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-pressed=true]{color:var(--ink);background:var(--raise)}
+.tabs button:focus-visible{outline:2px solid var(--accent)}
+.tabs svg.i.logo{width:13px;height:13px}
+/* post lists */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px 18px}
+.post{display:flex;flex-direction:column;gap:10px;position:relative}
+.post .shot,.post .words{aspect-ratio:4/5}
+.post .in{display:flex;flex-direction:column;gap:5px;flex:1}
+.post .bar{margin-top:auto;gap:6px;padding-top:6px}
+.post h3,.row h3{font-size:14.5px;font-weight:600;line-height:1.35;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post>.tick{position:absolute;top:8px;left:8px;z-index:1;width:32px;height:32px;display:grid;place-items:center;background:rgba(0,0,0,.65);border-radius:8px;cursor:pointer}
+.on>.shot,.on>.words{outline:2px solid var(--accent);outline-offset:2px}
+.small{font-size:13.5px;color:var(--soft);margin:0;overflow-wrap:anywhere}
+.logos{display:flex;gap:9px;align-items:center;color:var(--soft);font-size:13px}
+.logos svg.i.logo{width:14px;height:14px}
+.tag{font-size:13px;font-weight:560;padding:0 7px;border-radius:6px;background:var(--raise);color:var(--ink)}
+.err{color:var(--bad);font-size:13.5px;margin:0;overflow-wrap:anywhere}
+.empty{padding:70px 20px;text-align:center;color:var(--soft)}
+.empty .btn{margin-top:14px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border-radius:14px;overflow:hidden}
+.day{background:var(--card);padding:12px 10px;min-height:168px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.day b{font:600 13.5px var(--display);color:var(--soft);padding:0 4px 4px}
+.day.today{background:var(--raise)}
+.day.today b{color:var(--ink)}
+.ev{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;background:#33405f;padding:6px 8px;border-radius:7px;font-size:13px;line-height:1.3}
+.ev:hover{background:#40507a}
+.ev:focus-visible{outline:2px solid var(--accent)}
+.ev time{display:block;color:#c5d4ff}
+.ev span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.free{all:unset;box-sizing:border-box;cursor:pointer;color:var(--soft);padding:5px 8px;border-radius:7px;display:flex;align-items:center;gap:5px}
+.free svg.i{width:13px;height:13px}
+.free:hover{background:var(--hover);color:var(--ink)}
+.free:focus-visible{outline:2px solid var(--accent)}
+#c-stage:empty{display:none}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .shot,.row .words{aspect-ratio:4/5;border-radius:7px}
+.row .words{font-size:7px;padding:5px}
+.row .play{display:none}
+.row .logos{margin:3px 0}
+#r-body .two{grid-template-columns:repeat(auto-fit,minmax(max(230px,24%),1fr))}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;color:var(--soft);font-weight:510;font-size:13.5px}
+th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.meter{height:6px;background:var(--raise);border-radius:4px;overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--accent)}
+pre.log{background:var(--card);border-radius:10px;padding:14px;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--soft);max-height:340px;overflow:auto;white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
+.card pre.log{background:var(--bg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:16px;align-items:start}
+/* AI video */
+.ask{background:var(--card);border-radius:18px;padding:8px;display:flex;flex-direction:column}
+.ask:focus-within{box-shadow:0 0 0 1.5px var(--accent)}
+.ask textarea{background:none!important;border:0!important;font-size:19px;line-height:1.45;padding:14px 14px 8px;resize:none;min-height:112px}
+.ask .bar{padding:6px}
+.ask select,.ask input{width:auto!important;font-size:14px!important;max-width:100%}
+.ask input{flex:1 1 170px}
+.ask .btn.go{margin-left:auto}
+.idea{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:11px 14px;border-radius:9px;color:var(--soft)}
+.idea:hover{background:var(--card);color:var(--ink)}.idea:focus-visible{outline:2px solid var(--accent)}
+.under{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;margin:14px 6px 0}
+.scene{display:grid;grid-template-columns:118px minmax(0,1fr);gap:18px;background:var(--card);border-radius:14px;padding:14px}
+.scene .shot span{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:8px;color:var(--soft);font-size:13.5px}
+.scene .busy{animation:pulse 1.6s infinite alternate}
+@keyframes pulse{to{background:#26262b}}
+.scene .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;flex:1}
+.scene label.f{height:100%}
+.scene textarea{min-height:92px;flex:1;font-size:14.5px;resize:none}
+.scene .bar select{width:auto;font-size:13.5px;min-height:32px;padding:3px 8px}
+.scene .bar input{width:62px!important;font-size:13.5px!important;min-height:32px!important;padding:3px 8px!important}
+.scene .bar .end{margin-left:auto;display:flex}
+/* overlays */
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(860px,92vw);max-height:86vh}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+#sure,#cut{width:min(460px,92vw)}
+#sure p{margin-top:8px}
+#pick .grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px;margin:16px 0}
+#pick .play,.tile .play{display:none}
+#cmd{padding:8px;width:min(600px,92vw);margin-top:12vh}
+#cmd input{background:none!important;border:0!important;font-size:18px!important;padding:12px!important}
+#cmd-list{max-height:50vh;overflow:auto}
+#cmd-list button{all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:9px;cursor:pointer}
+#cmd-list button span:nth-of-type(1){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cmd-list button small{margin-left:auto;color:var(--soft);font-size:13px;white-space:nowrap}
+#cmd-list button[aria-selected=true]{background:var(--raise)}
+#cmd-list svg{color:var(--soft)}
+.choose{all:unset;cursor:pointer;display:block}
+.choose[aria-pressed=true] .shot{outline:2px solid var(--accent);outline-offset:2px}
+.choose:focus-visible{outline:2px solid var(--accent)}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#f5f5f6;color:#0b0b0c;padding:10px 16px;border-radius:12px;max-width:min(560px,92vw);z-index:9;display:flex;gap:16px;align-items:center;font-weight:510;font-size:14.5px}
+#toast.bad{background:#ffb4ab}
+#toast button{all:unset;cursor:pointer;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:1240px){#create .compose{grid-template-columns:200px minmax(0,1fr) 300px}.scene .pair{grid-template-columns:minmax(0,1fr)}.scene textarea{min-height:66px}}
+@media (max-width:1000px){.compose,#create .compose{grid-template-columns:minmax(0,1fr)}#create .compose>.col:first-child{max-width:240px}.side{position:static}.week{grid-template-columns:minmax(0,1fr)}.day{min-height:0}}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  nav{height:auto;flex-direction:row;overflow-x:auto;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:var(--bg);z-index:5;scrollbar-width:none}
+  nav button{flex:none;min-height:44px}nav .find{margin:0}nav .find b,nav .find span,nav .foot,nav hr,.brand .wordmark{display:none}.brand{margin:0 6px 0 0;flex:none;align-self:center}.brand .mark{display:block;width:30px}
+  main{padding:20px 16px 60px}.btn,.btn.small{min-height:44px}.btn.ico{width:44px;min-height:44px}
+  input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select{font-size:16px!important}
+  .row{grid-template-columns:48px minmax(0,1fr)}.row>.bar{grid-column:2}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}
+  .scene{grid-template-columns:76px minmax(0,1fr);gap:12px}
+  .ask .btn.go{margin-left:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div class="app">
-<nav aria-label="Sections">
-  <div class="brand">GTA 6 Clipper<small>Blackframe control room</small></div>
-  <button data-tab="review" aria-current="page">Review <span class="pill" id="n-review"></span></button>
-  <button data-tab="live">Live <span class="pill" id="n-live"></span></button>
-  <button data-tab="posted">Posted</button>
-  <button data-tab="money">Money <span class="pill" id="n-money"></span></button>
-  <button data-tab="tools">Tools</button>
-  <button data-tab="settings">Settings</button>
-  <button data-tab="logs">Logs</button>
-  <div class="navfoot" id="foot">Connecting…</div>
+<nav aria-label="Main">
+  <div class="brand"><svg class="wordmark" viewBox="139 285 931 321" role="img" aria-label="Blackframe"><path fill="#fa201e" d="M139 285h130v31H169v97h-30zM1039 468h31v138H939v-31h100z"/><path fill="#fff" d="M478 518C460.2 516.7 449.6 506.3 447.6 488.2C447 482.4 447.1 411.4 447.7 406.5C449.4 394.1 454.5 386.3 464.1 381.3C474.7 375.7 494.3 376.3 504 382.5C506.3 384 507 384.5 508.4 385.9C513.9 391.3 517.1 398.5 518.1 407.6C518.5 412.1 518.4 429.5 517.9 429.9C517.2 430.4 492.2 430.4 491.7 429.9C491.3 429.5 491.3 428.9 491.3 425.9C491.8 405.7 490.6 402.2 483.1 402.2C479.1 402.2 476.8 403.9 475.5 407.7L475 409.3L475 447.6L475 485.9L475.5 487.6C477.7 494.3 487.3 494.9 490.5 488.6L491.1 487.4L491.2 474.8C491.3 464.2 491.3 462 491.6 461.6L492 461L504.8 461C514.5 461 517.7 461.1 517.9 461.3C518.3 461.7 518.4 481.1 518 487C517.6 494.5 516 499.6 512.3 505.3C506.1 514.9 494.5 519.2 478 518zM231.9 516.1C217.1 516 214.8 516 214.6 515.6C214.3 515.2 214.4 380 214.7 379.8C214.9 379.5 253.6 379.4 257.1 379.7C260.6 380 265.1 381 266.5 381.6C266.8 381.8 267.3 382 267.4 382C270.8 382 280.9 392 281 395.3C281 395.5 281.2 396.1 281.5 396.6C281.8 397.2 282 397.8 282 398C282 398.2 282.2 399 282.5 399.9C284.5 406.5 284.5 422.8 282.5 430.1C280.8 436 277.3 441.1 273.9 442.7C272.5 443.3 272.5 443.6 273.5 444.2C279.8 447.7 283.5 453.3 285.2 462.3C286.6 469.1 286.7 486.9 285.4 492.7C283.6 500.6 278.7 508.4 273.8 511.2C272.5 511.9 272.1 512.1 271.7 512.4C270.9 513.1 265.9 514.8 262.8 515.5C259.8 516.1 255.9 516.2 231.9 516.1zM371.9 516L359.9 515.9L359.8 515.1C359.7 514.4 359.9 513.4 360.6 509.5C361 507.3 361.8 502.7 362.2 499.8C362.5 498.1 362.7 497 363.5 492.4C363.8 490.9 364.2 488.2 364.5 486.5C364.8 484.8 365.3 482.2 365.5 480.8C365.8 479.4 366 478 366 477.6C366 477.3 366.2 476.1 366.4 475.1C366.6 474 366.9 472.2 367.1 471C368 465.3 368.2 464.2 368.6 462.4C368.8 461.3 369.2 459 369.5 457.2C369.8 455.5 370.2 452.8 370.5 451.2C370.8 449.7 371.2 447 371.5 445.2C371.8 443.5 372.2 440.9 372.5 439.4C372.8 437.9 373 436.4 373 436.1C373 435.9 373.2 434.4 373.5 432.9C373.8 431.4 374.2 428.7 374.5 427C374.8 425.3 375.2 422.6 375.5 421.1C376.3 416.4 377 412.4 377.2 410.7C377.4 409.8 377.6 408.2 377.8 407.3C377.9 406.4 378.2 404.4 378.5 402.9C379 400.1 379.6 396.6 380.5 390.9C380.8 389.3 381.2 387 381.4 385.9C381.6 384.8 381.9 383 382 382C382.1 381 382.4 380 382.6 379.8C383.1 379.3 417.7 379.3 418.2 379.8C418.3 380 418.7 381.5 418.9 383.2C419.1 385 419.3 386.5 419.4 386.8C419.5 387 419.7 388.5 420 390.2C420.6 394.2 420.9 396.1 421.5 399.8C421.8 401.3 422.2 404.1 422.5 405.9C422.8 407.7 423.1 409.8 423.2 410.6C423.4 411.4 423.6 412.9 423.8 413.8C424.3 417.1 425 421.5 425.5 424C425.8 425.5 426 426.9 426 427.3C426 427.6 426.2 429.2 426.5 430.8C427 433.6 427.5 436.2 428.5 442.5C428.8 444.2 429.2 446.9 429.5 448.4C429.8 449.9 430.2 452.5 430.5 454.2C430.8 456 431.2 458.2 431.4 459.1C431.6 460.1 431.9 461.9 432.1 463.1C432.3 464.4 432.6 466.1 432.8 466.9C433.1 469.1 433.9 473.7 434.5 477.1C435.9 485.6 436 486.5 437.2 493.4C437.4 494.2 437.6 495.6 437.8 496.5C438 498.2 438.6 501.7 439.5 506.9C439.8 508.5 440.3 510.9 440.5 512.1C441.3 515.4 441.2 515.4 441 515.7C440.8 516 414.3 516.2 414 515.8C413.8 515.6 413.1 512.2 412.5 507.6C410.7 494.8 410.2 491.7 409.9 491.3C409.7 491 389.9 490.8 389.3 491.2C389.1 491.4 388.8 492.6 388.2 496.9C388.1 498 387.8 500.1 387.5 501.5C387.2 502.9 386.8 505.5 386.5 507.2C386.2 509 385.8 511.3 385.6 512.4C385.4 513.5 385.2 514.7 385.2 515C385.2 515.5 384.6 516.3 384.2 516.2C384 516.2 378.5 516.1 371.9 516zM297.4 515.8C297.1 515.3 297.2 379.9 297.6 379.7C298.1 379.4 323.1 379.5 323.6 379.8C324 380.1 324 384.8 324.1 435.4C324.2 465.8 324.2 490.7 324.2 490.8C324.2 490.9 331.2 491 339.8 491C354.9 491.1 355.3 491.1 355.7 491.6C356 492 356 493.9 355.9 504L355.9 515.9L326.7 515.9C309.7 516 297.5 515.9 297.4 515.8zM529.9 515.8C529.5 515.4 529.7 380.1 530.1 379.7C530.7 379.3 556.8 379.6 557.1 380.1C557.2 380.2 557.2 380.7 557.1 381.1C556.9 382.4 557 431.3 557.2 431.6C557.5 431.9 557.7 431.5 558.6 429.1C558.9 428 559.4 426.8 559.6 426.4C559.8 426 560.2 425 560.5 424.2C561 422.9 561.5 421.9 562.3 420C562.5 419.5 563.1 418.3 563.5 417.2C563.9 416.2 564.4 415 564.6 414.6C564.8 414.2 565.4 412.8 566 411.5C567 409.1 570 402 570.6 400.6C570.8 400.2 571.5 398.6 572.1 397.1C572.8 395.6 573.4 394 573.6 393.6C573.8 393.2 574.3 392.1 574.6 391.2C575 390.4 575.4 389.3 575.6 388.9C575.8 388.5 576.2 387.5 576.5 386.8C577 385.4 577.3 384.8 578.5 382.2C578.7 381.6 579 380.9 579.1 380.6C579.4 379.5 579.6 379.4 593.3 379.6C600.5 379.7 606.5 379.8 606.7 379.8C607 379.7 607.1 381.1 606.8 381.4C606.6 381.5 603 388.6 601.6 391.8C601.2 392.5 600.5 394 600 395.1C597.8 399.7 597 401.5 597 401.6C597 401.7 595.8 404.3 591.6 412.9C590.8 414.7 589.7 416.9 589.3 417.8C588.9 418.6 588.1 420.3 587.6 421.5C587 422.7 586.3 424.3 585.9 425.1C585.5 425.9 584.5 428.1 583.6 430L581.9 433.4L582.4 435C583.1 436.9 583.7 439.3 584.5 442.2C585.1 444.6 585.8 447.2 586.5 449.2C586.7 450 587.2 451.5 587.5 452.5C587.8 453.5 588.3 455 588.5 455.8C588.7 456.5 589.2 458 589.5 459.1C589.8 460.2 590.2 461.6 590.4 462.1C590.6 462.7 590.8 463.7 591 464.4C591.1 465.1 591.4 466 591.6 466.5C591.9 467.3 592.3 468.7 593.5 472.6C594.2 474.9 595 477.5 595.5 479.2C595.7 480 596.2 481.5 596.5 482.6C596.8 483.7 597.3 485.2 597.5 486C597.7 486.8 598.2 488.2 598.5 489.2C598.8 490.3 599.3 491.7 599.5 492.5C599.7 493.3 600.2 494.7 600.5 495.8C600.8 496.8 601.3 498.2 601.5 499C601.7 499.8 602.2 501.2 602.5 502.2C602.8 503.3 603.3 504.7 603.5 505.5C603.7 506.3 604.2 507.7 604.5 508.8C604.8 509.8 605.3 511.2 605.5 511.8C605.8 512.4 606 513.1 606 513.3C606 513.4 606.2 513.9 606.4 514.4C607.2 516.1 608 516 592.8 516L579.1 516L578.7 515.4C578.5 515.1 578.2 514.6 578.1 514.2C578 513.9 577.7 513.1 577.5 512.4C577.2 511.7 576.8 510.3 576.5 509.2C575.2 504.4 574.9 503.5 574.5 502.2C574 500.5 573.2 497.9 572.5 495.6C571.7 492.9 571 490.5 570.5 488.9C570.1 487.5 569.7 486.1 568.5 481.8C568.2 480.9 567.9 479.7 567.7 479.1C567.6 478.6 567.2 477.3 567 476.4C566.6 474.7 566.1 473.2 565 469.2C564.7 468.2 564.3 466.7 564.1 465.9C563.4 462.5 562.6 462.7 561.1 466.8C560.9 467.2 560.6 468 560.3 468.5C560.1 469 559.7 469.8 559.5 470.4C559.2 470.9 558.6 472.3 558.1 473.5L557.1 475.6L557 495.6C557 506.6 556.9 515.7 556.8 515.8C556.7 516 530.2 516.1 529.9 515.8zM687.6 515.8C685.4 515.8 684.5 515.6 684.5 515.4C684.3 512 684.6 380.3 684.7 380.2C685.2 379.7 718.2 380.1 720.6 380.7C731.7 383.1 737.3 388.3 740.4 399.1C742.2 405.4 742.2 427.9 740.4 433C740.2 433.6 740 434.2 740 434.4C740 435.1 738.5 438.3 737.1 440.4C735 443.6 731.7 446.4 727.9 448.3C727.1 448.7 726.3 449 726.1 449C725.4 449 724.8 449.5 724.8 450C724.8 450.4 726 451 726.9 451C727.2 451 728.7 451.6 729.9 452.3C730.1 452.5 730.6 452.7 730.9 452.9C733.3 454.2 735.7 456.3 737 458.2C738.2 460.1 740 463.9 740 464.6C740 464.8 740.2 465.4 740.4 466C741.4 468.9 741.6 472 741.7 490.4L741.9 508.1L742.6 510.2C743 511.4 743.6 513.1 744.1 514C745 515.9 745.2 515.9 740.7 515.8C736.4 515.7 736.5 515.7 735.6 513.9C733.7 509.6 733.5 507.6 733.7 485.4C733.9 463.5 731.4 458.3 718.4 454.6C715.7 453.8 694.7 453.3 692.9 454L692.3 454.2L692.3 484.8C692.4 518.3 692.5 516.1 691 515.9C690.8 515.9 689.2 515.9 687.6 515.8zM756.5 515.8C756.1 515.7 756.2 514.9 756.6 513.5C757.3 511.4 758 508.6 758 508.2C758 507.9 758.2 507 758.5 506C758.9 504.4 759.2 503.1 759.9 500C760 499.1 760.4 497.5 760.6 496.5C760.8 495.5 761.2 493.6 761.5 492.2C761.8 490.9 762.3 489 762.5 488C762.8 487 763.2 485 763.5 483.6C763.8 482.2 764.3 480.2 764.5 479.1C764.8 478 765.2 476.1 765.5 474.8C765.8 473.4 766.3 471.4 766.5 470.1C766.8 468.9 767.3 467 767.5 466C767.8 465 768.2 463.1 768.5 461.8C768.8 460.4 769.3 458.5 769.5 457.5C770 455.6 770.8 452.3 771.2 450.1C771.5 449 771.8 447.8 772.8 443.1C773 442.3 773.4 441 773.6 440.2C773.9 438.9 774.4 436.6 775.5 431.9C776.1 428.9 776.9 425.3 777.5 422.9C778.2 420.1 779.2 415.5 780.5 409.4C781.7 404.1 782.1 402.3 782.5 400.4C782.8 399.3 783.2 397.3 783.5 396C783.8 394.7 784.3 392.8 784.5 391.7C784.8 390.7 785 389.6 785 389.3C785 389.1 785.2 388.1 785.5 387.2C785.7 386.3 786.2 384.5 786.5 383.1C787.3 379.7 786.7 380 793.2 380.1L798.8 380.1L799 380.8C799.1 381.1 799.4 382.3 799.6 383.4C800.1 385.7 800.8 389 801.5 391.9C801.7 393 802.3 395.2 802.6 396.9C803 398.5 803.5 400.4 803.7 400.9C803.8 401.5 804 402.2 804 402.5C804 402.7 804.2 403.7 804.5 404.8C804.7 405.8 805.2 407.8 805.5 409.1C806.3 412.7 806.9 415.4 807.5 417.8C807.8 418.9 808.1 420.4 808.3 421.1C808.4 421.8 808.7 423.2 809 424.2C809.2 425.3 809.7 427.2 810 428.5C811.1 433 811.6 435.1 812 437C812.3 438 812.6 439.4 812.8 440.1C812.9 440.8 813.3 442.2 813.5 443.2C814.7 448.1 815 449.2 815.1 450.1C815.2 450.7 815.4 451.6 815.6 452.2C815.8 452.9 816.2 454.5 816.5 455.9C816.8 457.2 817.3 459.1 817.5 460C817.7 460.9 818.2 462.8 818.5 464.1C818.8 465.5 819.2 467.1 819.4 467.8C819.6 468.4 819.9 469.7 820.1 470.8C820.5 472.6 821 474.7 822 478.9C822.3 480.1 822.7 482 823 483.1C823.4 485 824 487.4 825 491.8C825.2 492.8 825.7 494.7 826 496C826.3 497.3 826.8 499.3 827 500.4C827.8 503.5 828.5 506.7 828.9 508.6C829.1 509.6 829.4 510.9 829.6 511.6C830.3 514.1 830.5 515.3 830.3 515.5C830.2 515.7 824.6 515.9 823.3 515.8C822.9 515.7 822.3 514.7 822 513.5C821.9 512.9 821.4 510.9 820.9 509C820.5 507.1 819.8 504.6 819.5 503.2C819.3 501.9 818.9 500.4 818.7 499.8C818.6 499.1 818.3 497.8 818.1 496.8C817.9 495.7 817.6 494.4 817.4 493.8C817.2 493.2 817 492.4 817 492.1C817 491.9 816.8 490.8 816.5 489.9C816.2 488.9 815.8 487.4 815.6 486.4C815.4 485.5 815 484.5 814.8 484.3C814.3 483.8 771.6 483.9 771.3 484.5C771.1 484.7 770.8 485.9 770.5 487.2C770.2 488.5 769.8 490.5 769.5 491.6C769.2 492.7 768.8 494.8 768.5 496.1C768.2 497.5 767.7 499.5 767.5 500.5C767.2 501.5 766.8 503.4 766.5 504.8C766.2 506.1 765.8 508 765.5 509.1C765.2 510.2 765 511.6 764.9 512.1C764.6 513.5 764 515.5 763.7 515.7C763.4 515.9 757 516 756.5 515.8zM844.9 515.4C844.3 514.6 844.3 381.4 844.8 380.5C845.1 379.9 855.2 379.7 855.7 380.3C855.9 380.6 856.6 382.9 857.2 385.9C857.4 386.6 857.8 388 858 389.1C858.3 390.2 858.7 391.8 858.9 392.6C859.1 393.4 859.4 394.7 859.6 395.4C860.4 398.2 861.5 402.2 862.1 404.8C862.5 406.3 863.5 410.2 864.1 412.4C864.4 413.2 864.8 414.7 865 415.8C865.3 416.9 865.7 418.7 866 419.8C866.3 420.9 866.7 422.5 866.9 423.2C867.8 427 868.1 428.3 868.5 429.7C868.8 430.6 869 431.6 869 431.9C869 432.1 869.2 433.2 869.5 434.1C869.7 435.1 870.1 436.4 870.2 437.1C870.7 439.3 871.4 442 872.1 444.6C872.5 446 872.9 447.5 873 448C873.1 448.5 873.4 449.4 873.6 450.1C873.8 450.8 874.2 452.3 874.5 453.5C874.8 454.7 875.2 456.4 875.5 457.4C876 459.3 877.4 464.6 877.9 466.8C878.3 468.6 878.9 471.1 879.4 472.8C879.6 473.5 880 474.8 880.2 475.6C880.4 476.4 880.7 477.8 880.9 478.5C881 479.3 881.4 480.5 881.6 481.2C881.8 481.8 882.2 483.5 882.5 484.9C882.8 486.2 883.3 488.1 883.5 489C884.4 492.5 885 495.2 885 495.8C885 497.8 886.3 497.5 886.7 495.4C886.9 494.7 887.3 493.3 887.5 492.3C888.5 488.7 888.9 486.8 889.5 484.4C889.8 483 890.3 481.2 890.5 480.3C890.8 479.4 891 478.5 891 478.2C891 478 891.2 477.1 891.5 476.2C891.7 475.3 892.2 473.6 892.5 472.2C892.8 470.9 893.2 469 893.5 468C893.8 467 894.2 465.2 894.5 464C894.8 462.8 895.3 460.5 895.8 458.8C896.2 457 896.7 454.9 896.9 454.1C897.1 453.3 897.6 451.3 898 449.6C898.8 446.5 899.2 444.9 899.8 442.4C900 441.6 900.4 440.2 900.6 439.4C900.8 438.6 901.2 436.9 901.5 435.8C902 433.4 904.9 421.7 905.3 420.1C905.6 419 906.4 415.6 906.9 413.5C907.3 411.7 910.3 399.8 911.2 396.8C911.5 395.4 911.9 393.9 912 393.4C912.1 392.8 912.6 390.9 913.1 389C913.5 387.1 914.2 384.5 914.5 383.1C914.8 381.8 915.2 380.5 915.3 380.3C915.7 379.8 926.4 379.9 926.7 380.4C927 381 926.9 515.2 926.6 515.5C926.4 515.7 924.7 515.7 922.7 515.7L919.1 515.6L919 457.2C918.9 392.3 919 395.7 917.3 402.1C916.8 403.9 916.3 405.9 916.2 406.6C916.1 407.3 915.7 408.6 915.5 409.5C915 411.3 914.4 413.9 913.9 416C913.7 416.8 913.2 418.5 912.9 419.9C912.2 422.4 911.8 424.1 911.1 426.8C911 427.5 910.6 428.7 910.4 429.5C910 431 909.4 433.4 908.9 435.5C908.7 436.3 908.3 437.8 908 438.9C907.2 442.4 906.5 445 906.1 446.9C905.9 447.8 905.6 449.2 905.4 449.9C904.8 452.2 903.6 456.7 902.5 461.6C902.3 462.7 901.9 464.2 901.7 464.9C901.6 465.6 901.2 467 901 468.1C900 472.1 899.8 472.9 899.4 474.5C898.8 476.7 898.1 479.4 897.5 482.1C896.8 485 896.1 488 895.6 489.6C895.4 490.3 895.1 491.7 894.9 492.6C894.7 493.6 894.3 495.3 894 496.5C893.5 498.5 893.1 500.3 892 505.4C891.7 506.6 891.1 509.4 890.7 511.6L889.9 515.6L886.2 515.7C883.5 515.7 882.5 515.7 882.3 515.4C882 515.1 881.4 512.6 881.1 510.9C881 510.2 880.8 509.3 880.7 509C880.5 508.7 880.2 507.6 880 506.6C878.5 500.6 878 498.6 877.5 496.5C877.2 495.2 876.7 493.4 876.5 492.5C876.2 491.6 876 490.7 876 490.3C876 490 875.9 489.5 875.7 489.1C875.6 488.7 875.2 487.4 875 486.2C874.7 485.1 874.3 483.3 874 482.2C872.9 478 871.6 472.6 871.1 470.8C870.9 470 870.4 468 870 466.4C869.6 464.7 869.1 463 869 462.5C868.8 461.4 868.1 458.6 867.5 456.5C867.3 455.6 866.8 453.8 866.5 452.4C866.2 451 865.7 449.2 865.5 448.3C865.2 447.4 865 446.5 865 446.2C865 446 864.8 445.3 864.7 444.7C864.5 444.1 864 442.5 863.6 441.1C863.3 439.8 862.8 438 862.6 437.2C862.4 436.5 862.1 435.2 861.9 434.4C861.7 433.6 861.3 431.9 861 430.8C860.7 429.6 860.3 428 860.1 427.2C860 426.5 859.6 425.3 859.4 424.7C859.2 424 859 423.3 859 423.1C859 422.8 858.8 421.9 858.5 421C858.3 420.1 857.8 418.5 857.5 417.5C857.3 416.5 856.9 414.9 856.6 414.1C856.4 413.3 856.1 411.9 855.9 411.1C855.7 410.3 855.3 408.7 855 407.6C854.8 406.5 854.3 404.7 854 403.5C852.7 397.9 852.7 398.1 852.3 398.4C852.1 398.5 852 415.9 852 457C852 497.4 851.9 515.5 851.7 515.6C851 516.1 845.2 515.9 844.9 515.4zM944.4 515.6C943.9 515.1 943.8 380.8 944.3 380.3C944.9 379.7 996.4 379.9 996.7 380.5C997.1 381.2 997 386.7 996.6 387.1C996.1 387.6 977.9 387.9 963.8 387.7C955.5 387.5 952.6 387.6 952.3 387.8C951.9 388.2 951.8 441.7 952.3 442.2C952.5 442.4 957.1 442.5 971.3 442.5C985.9 442.5 990 442.6 990.2 442.8C990.6 443.3 990.3 449.5 989.8 449.7C989.6 449.8 981.1 449.9 970.9 450C957.1 450 952.3 450.1 952.2 450.3C951.9 450.7 952 507.3 952.3 507.8C952.4 508.1 956 508.1 974.7 508.2L996.9 508.4L996.9 512L996.9 515.6L995.1 515.8C990.7 516.2 944.8 516 944.4 515.6zM618.9 515.2C618.8 514.9 618.8 484.4 618.8 447.4L618.9 380.1L644.2 380.1C662.9 380 669.7 380.1 669.9 380.3C670.3 380.6 670.4 386.6 670 387.3C669.7 387.7 668.5 387.8 648.4 387.7C636.7 387.7 627.1 387.8 627 387.9C626.8 388.1 626.8 400.9 626.8 416.5L626.9 444.9L644.7 444.9C660 445 662.5 445.1 662.7 445.4C663.1 445.8 662.9 452.1 662.5 452.4C662.4 452.4 654.5 452.5 645 452.5C634.5 452.5 627.5 452.6 627.2 452.8C626.8 453 626.8 454.5 626.8 484.1C626.8 507.9 626.7 515.2 626.5 515.5C625.8 516.1 619 515.8 618.9 515.2zM254 491.2C258.2 489.8 258.9 487.9 258.9 476.8C258.8 459.5 257.5 457.6 245.9 457.5C243.9 457.5 242.1 457.6 242 457.7C241.6 458 241.7 490.7 242 491.3C242.4 492 251.7 492 254 491.2zM813.2 476.3C813.2 476 813 474.6 812.7 473.2C812.3 471.8 811.8 469.5 811.5 468.1C811.2 466.8 810.8 465.1 810.6 464.4C810.4 463.7 810.1 462.6 810 462C809.9 461.4 809.6 460.1 809.4 459.2C808.9 457.3 806.2 446 805.5 443.1C805.2 442 804.8 440.1 804.5 438.9C803.9 436.2 803.2 433.1 802.8 431.4C802.6 430.7 802.3 429.2 802 428.1C801.7 427 801.4 425.5 801.2 424.8C801.1 424 800.7 422.6 800.5 421.7C800.2 420.8 800 419.9 800 419.6C800 419.4 799.8 418.4 799.5 417.4C798.9 415.3 798.2 412.5 797.5 409.4C796.2 404 796 402.9 795 398.9C793.7 393.7 793 391.2 792.7 390.9C792.4 390.6 792 391.2 792 392C792 392.3 791.8 393.6 791.5 394.8C791.2 396.1 790.8 398.1 790.5 399.2C789.5 403.9 788.1 410.2 787.5 413C787.2 414.2 786.8 416 786.5 417.1C786.2 418.2 785.8 420.1 785.5 421.3C784.8 424.6 784.1 427.3 783.5 430.1C782.9 432.6 782.5 434.6 781.5 438.4C781.3 439.5 780.9 440.9 780.8 441.6C780.6 442.3 780.4 443.4 780.2 444C778.6 450.5 778 453 776.5 460C775.4 465 774.9 467.3 774.5 469.4C774.2 470.6 773.8 472.6 773.5 473.9C773.2 475.1 773 476.4 773.1 476.6C773.2 477 774.8 477 793.2 476.9L813.1 476.9L813.2 476.3zM406.7 467.4C407.1 467.2 407.1 465.8 406.6 463.7C406.5 462.9 406.2 461.4 406.1 460.6C406.1 459.8 405.8 457.7 405.5 455.9C405.2 454.1 404.9 451.7 404.8 450.6C404.5 448.6 404.2 446.1 403.7 442.9C403.2 439.1 403 437.5 402.5 434C402.2 432 401.8 429.2 401.6 427.9C401.4 426.5 401.2 424.8 401.1 424C401 422.7 400.5 418.8 400 414.8C399.6 411.8 399.3 412 399 415.3C398.5 420.6 397.7 426.5 396.7 432.9C396.6 433.8 396.4 435.5 396.2 436.5C396.1 437.5 395.8 439.9 395.5 441.8C395.2 443.6 394.8 446.9 394.5 449.1C393.4 457.8 392.6 463.2 392.1 466.3C391.8 467.6 392.1 467.6 399.5 467.6C403.3 467.5 406.5 467.5 406.7 467.4zM717.4 445.6C718.2 445.4 719.3 445.1 719.9 445C724.5 444.1 729.5 439.9 731.4 435.4C733.7 430 733.9 428.8 733.9 417.1C733.9 398.2 730.8 391.2 721.3 388.8C720.5 388.6 719.5 388.4 719 388.3C716.4 387.6 693.8 387.3 692.8 388C692.4 388.2 692.2 445.6 692.6 446C693.1 446.5 715.4 446.2 717.4 445.6zM252 432.3C255.9 430.8 256.9 427.9 256.9 418C256.9 408.4 256.1 406.1 252.2 404.6C250.8 404 242.7 403.8 242.1 404.3C241.6 404.6 241.6 431.7 242 432.6C242.4 433.3 249.8 433.1 252 432.3z"/></svg><svg class="mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="266 266 492 492"><g fill="#fb342d"><path d="M286 286h133v54h-79v344h79v54H286zM605 286h133v452H605v-54h79V340h-79z"/><circle cx="624" cy="400" r="29.5"/></g></svg></div>
+  <button class="find" id="find" aria-label="Search and jump"><i data-i="search"></i><b style="font-weight:inherit">Search</b><span>⌘K</span></button>
+  <button data-tab="studio"><i data-i="clapperboard"></i>AI video</button>
+  <button data-tab="create"><i data-i="square-pen"></i>New post</button>
+  <hr>
+  <button data-tab="drafts"><i data-i="inbox"></i>Drafts <span id="n-drafts"></span></button>
+  <button data-tab="schedule"><i data-i="calendar-days"></i>Schedule <span id="n-schedule"></span></button>
+  <button data-tab="posted"><i data-i="circle-check"></i>Posted</button>
+  <button data-tab="library"><i data-i="images"></i>Library</button>
+  <button data-tab="results"><i data-i="chart-column"></i>Results</button>
+  <hr>
+  <button data-tab="tools"><i data-i="wrench"></i>Tools <span id="n-tools"></span></button>
+  <button data-tab="settings"><i data-i="settings"></i>Settings</button>
+  <p class="foot" id="foot"></p>
 </nav>
 <main>
-  <!-- REVIEW -->
-  <section id="tab-review">
-    <h1>Review clips</h1>
-    <p class="lead" id="review-lead">Watch each clip, tidy the caption, then approve it to post to TikTok, Instagram, YouTube Shorts and X.</p>
-    <div class="strip" id="review-strip"></div>
-    <p class="keys">Keyboard: <kbd>←</kbd> <kbd>→</kbd> move between clips, <kbd>A</kbd> approve, <kbd>X</kbd> bin, <kbd>Space</kbd> play or pause.</p>
-    <div class="queue" id="queue"></div>
-  </section>
+  <div class="banner" id="banner" hidden><span id="banner-text"></span><button class="btn small" data-tab="settings">Fix it in Settings</button></div>
 
-  <!-- LIVE -->
-  <section id="tab-live" hidden>
-    <h1>Who's live</h1>
-    <p class="lead">Checked every <span id="poll-s">45</span> seconds. Recording starts automatically when a streamer is on GTA 6.</p>
-    <div class="strip"><button class="btn" id="poll-now">Check now</button><span class="chip" id="last-poll">Last checked: never</span><span class="chip" id="worker"></span></div>
-    <div class="streamers" id="streamers"></div>
-  </section>
-
-  <!-- POSTED -->
-  <section id="tab-posted" hidden>
-    <h1>Posted and queued</h1>
-    <p class="lead">Approved clips go out as soon as an account has a free slot, within your daily limits.</p>
-    <h2>Account slots</h2>
-    <table><thead><tr><th>Account</th><th>Posts in last 24 h</th><th>Next free slot</th></tr></thead><tbody id="accounts"></tbody></table>
-    <h2>Waiting to post</h2>
-    <table><thead><tr><th>Clip</th><th>Streamer</th><th>Score</th><th>Approved</th></tr></thead><tbody id="approved"></tbody></table>
-    <h2>Posted</h2>
-    <table><thead><tr><th>Clip</th><th>Streamer</th><th>Posted</th><th>Links</th></tr></thead><tbody id="posted"></tbody></table>
-  </section>
-
-  <!-- MONEY -->
-  <section id="tab-money" hidden>
-    <h1>Money</h1>
-    <p class="lead">Campaigns pay from the first approved clip. Each platform's own payout unlocks once the account clears its thresholds, and you get a Discord ping when one does.</p>
-    <div id="submit-wrap" hidden>
-      <h2>Submit these links now</h2>
-      <p class="why">Campaigns only accept a link submitted within 30 minutes of the post going live. Submit it on the campaign page, then mark it here.</p>
-      <table><thead><tr><th>Clip</th><th>Where</th><th>Campaign</th><th>Time left</th><th></th></tr></thead><tbody id="submit"></tbody></table>
-    </div>
-    <h2>Progress to platform payouts</h2>
-    <div class="strip"><button class="btn" id="money-refresh">Refresh numbers</button><span class="chip" id="money-when">Not read yet</span><span class="chip" id="money-mix"></span></div>
-    <div class="prog" id="prog"></div>
-    <h2>Campaigns</h2>
-    <p class="why">Join a campaign on its website first, read its brief, then add it here with the caption text the brief asks for and switch it on. Clips of its streamers then post with that text and a disclosure, and you get pinged to submit each link.</p>
-    <table><thead><tr><th>Campaign</th><th>Streamers</th><th>Pays</th><th>Your submitted views</th><th>On</th><th></th></tr></thead><tbody id="camps"></tbody></table>
-    <p><button class="btn" id="camp-new">Add a campaign</button></p>
-    <form class="card" id="f-camp" hidden>
-      <h3 id="camp-title">Add a campaign</h3>
-      <input type="hidden" name="id">
-      <div class="row3">
-        <label class="f">Name<input name="name" required placeholder="Kai Cenat pool"></label>
-        <label class="f">Campaign link<input name="url" placeholder="https://contentrewards.com/…"></label>
-        <label class="f">Ends (removed automatically after this)<input name="ends" type="date"></label>
-      </div>
-      <div class="f" style="font-size:12.5px;color:var(--muted)">Streamers<div class="checks2" id="camp-streamers"></div></div>
-      <div class="f" style="font-size:12.5px;color:var(--muted)">Platforms it pays on<div class="checks2" id="camp-platforms"></div></div>
-      <div class="row3">
-        <label class="f">Disclosure at the start of the caption<input name="disclosure" placeholder="#ad"></label>
-        <label class="f">On-screen disclosure (optional)<input name="on_screen" placeholder="Paid partnership"></label>
-        <label class="f">Caption text the brief requires<input name="tags" placeholder="#kaicenat @kaicenat"></label>
-      </div>
-      <div class="row3">
-        <label class="f">Pays per 1,000 views ($, 0 for a pool)<input name="rate_per_1000" type="number" step="0.01" min="0"></label>
-        <label class="f">Pool (if it's a pool)<input name="pool" placeholder="$10,000 shared pool"></label>
-        <label class="f">Minimum views to get paid<input name="min_views" type="number" min="0"></label>
-      </div>
-      <label class="f">The brief, pasted in (Claude reads this when picking clips for the campaign)<textarea name="brief" rows="4" maxlength="2000" placeholder="What to clip, what's banned, length, anything the caption must say"></textarea></label>
-      <label class="f">Notes<textarea name="notes" rows="2"></textarea></label>
-      <label class="switch"><input type="checkbox" name="any_game"> Record this streamer outside GTA 6 while the campaign is on (never gambling)</label>
-      <label class="switch"><input type="checkbox" name="past_videos_only"> Past videos only: the brief doesn't accept live-stream clips</label>
-      <label class="f">YouTube channel to clip automatically (link or @handle, for past-video campaigns)<input name="source_channel" placeholder="https://www.youtube.com/@…"></label>
-      <label class="switch"><input type="checkbox" name="active"> Switched on: tag and post clips for this campaign</label>
-      <div class="actions"><button class="btn primary">Save campaign</button><button class="btn no" type="button" id="camp-cancel">Cancel</button><button class="btn no" type="button" id="camp-del">Delete</button></div>
-    </form>
-  </section>
-
-  <!-- TOOLS -->
-  <section id="tab-tools" hidden>
-    <h1>Tools</h1>
-    <p class="lead">Clip a past stream, send a test post, and check that every part of the pipeline works.</p>
-    <div class="tools">
-      <form class="card" id="f-analyze">
-        <h3>Clip a past stream</h3>
-        <p>Paste a Twitch, Kick or YouTube VOD link, or a file path on this Mac. Clips land in Review.</p>
-        <label class="f">Video link or file path<input name="source" required placeholder="https://www.twitch.tv/videos/… or ~/Movies/stream.mp4"></label>
-        <div class="row3">
-          <label class="f">Streamer<select name="streamer" id="analyze-streamer"></select></label>
-          <label class="f">From (optional)<input name="start" placeholder="1:02:00"></label>
-          <label class="f">To (optional)<input name="end" placeholder="1:32:00"></label>
+  <section id="studio" hidden>
+    <div id="v-home">
+      <div class="head"><h1>What are we making?</h1><div class="bar" id="v-hf"></div></div>
+      <div class="ask">
+        <textarea id="v-idea" rows="3" aria-label="Your idea" placeholder="Describe your video, for example: why octopuses have three hearts, told like a bedtime story"></textarea>
+        <div class="bar">
+          <select id="v-len" aria-label="Length"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option><option value="65">Just over a minute</option></select>
+          <select id="v-mix" aria-label="Made of"><option value="mix">Clips and moving pictures</option><option value="video">All video clips</option><option value="image">All moving pictures</option></select>
+          <input id="v-look" maxlength="400" aria-label="Look" placeholder="Look: claymation, film photo…">
+          <button class="btn go" id="v-plan">Write the script</button>
         </div>
-        <button class="btn primary">Find clips</button>
-      </form>
-      <form class="card" id="f-own">
-        <h3>Post your own video</h3>
-        <p>GTA 6 news, a reaction, a hot take: anything you made. It gets the 9:16 frame, your headline on screen, captions, and a written caption, then lands in Review. Your own posts are what get the accounts through YouTube's and X's originality checks.</p>
-        <label class="f">Video (up to 3 minutes)<input type="file" id="own-file" accept="video/*"></label>
-        <progress id="own-progress" max="100" value="0" hidden></progress>
-        <label class="f">Or one already uploaded<select name="file" id="own-inbox"><option value="">Choose a video…</option></select></label>
-        <label class="f">Headline on screen<input name="headline" required maxlength="80" placeholder="NEW GTA 6 CONTROVERSY"></label>
-        <label class="f">What it's about (Claude writes the caption from this)<textarea name="notes" rows="3" placeholder="A Japanese user shows how easy it is to see the code inside a sealed copy…"></textarea></label>
-        <button class="btn primary">Make it</button>
-      </form>
-      <div class="card">
-        <h3>Send a test post</h3>
-        <p>Renders a 10-second test clip, sends it to Review and #clips, and posts it when you approve: private on TikTok and YouTube, a 24-hour Story on Instagram. X is skipped because it can't post privately.</p>
-        <button class="btn" id="j-test">Send test post</button>
       </div>
-      <div class="card">
-        <h3>Check connections</h3>
-        <p>Tests every key and account: Twitch, Kick, YouTube, Post for Me, Anthropic, Discord, and the local tools.</p>
-        <button class="btn" id="j-health">Run checks</button>
-        <ul class="checks" id="checks"></ul>
+      <div class="under"><button class="btn small" id="v-ideas">Give me ideas</button><button class="btn small" id="v-own">Use clips I already have</button><p class="small">Moving pictures are stills with a slow zoom, at about a seventh of the price of a clip.</p></div>
+      <div id="v-idealist" style="margin-top:12px"></div>
+      <div id="v-setup"></div>
+      <div id="v-list"></div>
+    </div>
+    <div id="v-one" hidden></div>
+  </section>
+
+  <section id="create" hidden>
+    <div class="head"><h1 id="c-heading">New post</h1><button class="btn small quiet" id="c-clear">Clear</button></div>
+    <div class="compose">
+      <div class="col">
+        <div id="c-stage"></div>
+        <div class="tray" id="c-tray"></div>
+        <div class="drop" id="c-drop"><span>Drop or paste a photo or video</span>
+          <button class="btn" id="c-browse"><i data-i="upload"></i>Upload</button>
+          <button class="btn" id="c-library"><i data-i="images"></i>Library</button>
+          <input type="file" id="c-file" multiple hidden accept=".mp4,.mov,.m4v,.webm,.mkv,.jpg,.jpeg,.png,.webp">
+        </div>
+        <p class="small" id="c-up" hidden></p>
       </div>
-      <div class="card">
-        <h3>Run the test suite</h3>
-        <p>Runs the unit, integration and end-to-end tests. Add the live tests to call the real services too.</p>
-        <label class="switch"><input type="checkbox" id="j-live"> Include live tests</label>
-        <button class="btn" id="j-self">Run tests</button>
+      <div class="col">
+        <div class="card">
+          <div class="between"><label for="c-caption" style="font-weight:560">Caption</label><button class="btn small" id="c-write" title="Claude looks at your media, and uses anything already in the box as notes"><i data-i="sparkles"></i><b style="font-weight:inherit">Write it for me</b></button></div>
+          <textarea id="c-caption" placeholder="Write a caption, or jot a few words and press Write it for me"></textarea>
+          <label class="f">Hashtags<input id="c-tags" placeholder="#example #another"></label>
+          <label class="f" id="c-title-row">YouTube title<input id="c-title" maxlength="95" placeholder="Uses the first line of the caption if left empty"></label>
+          <div id="c-end-card" class="stack sw">
+            <label class="c"><input type="checkbox" id="c-end"><span>Ending on the video<small>Shown over the last 3 seconds. Saves a new copy, your original stays as it is.</small></span></label>
+            <label class="f">Question<input id="c-endq" maxlength="60"></label>
+            <label class="f">Reason to follow<input id="c-endf" maxlength="60"></label>
+          </div>
+          <details id="c-own"><summary>Different caption per platform</summary><div class="stack" id="c-captions"></div></details>
+          <div id="c-format-card"><details id="c-format"><summary>Make it vertical, add captions or a headline</summary><div class="stack sw">
+            <label class="c"><input type="checkbox" id="c-fmt"><span>Make it 9:16<small>Saves a new copy. Your original stays as it is.</small></span></label>
+            <label class="f">How it fits<select id="c-layout"><option value="fit">Whole picture, blurred edges</option><option value="fill">Fill the screen, crop the sides</option></select></label>
+            <label class="c"><input type="checkbox" id="c-subs"><span>Word-by-word captions<small>Only if someone is speaking.</small></span></label>
+            <label class="f">Headline on the video<input id="c-headline" maxlength="80" placeholder="Shown for the first few seconds"></label>
+          </div></details></div>
+        </div>
+        <div class="card" id="c-preview"><div class="between"><h2>How it will read</h2><div class="tabs" id="c-ptabs"></div></div><p class="pv" id="c-pv"></p></div>
+      </div>
+      <div class="card side sw">
+        <div class="plats" id="c-plats"></div>
+        <div class="when rule" style="gap:12px">
+          <label class="c"><input type="checkbox" id="c-ai"><span>Made with AI<small>Sets the label on TikTok and YouTube. Add Instagram's in its app if the video looks real.</small></span></label>
+          <label class="c"><input type="checkbox" id="c-paid"><span>Paid partnership<small>Adds #ad and TikTok's paid label.</small></span></label>
+          <label class="c"><input type="checkbox" id="c-story"><span>Instagram Story</span></label>
+        </div>
+        <div class="when rule">
+          <div class="seg" role="radiogroup" aria-label="When">
+            <label><input type="radio" name="when" value="queue" checked><span>Next slot</span></label>
+            <label><input type="radio" name="when" value="at"><span>Pick a time</span></label>
+            <label><input type="radio" name="when" value="now"><span>Now</span></label>
+          </div>
+          <p class="small" id="c-slot"></p>
+          <input type="datetime-local" id="c-at" aria-label="Date and time" hidden>
+          <div class="send"><button class="btn go" id="c-go" title="⌘ Return">Add to queue</button><button class="btn" id="c-draft">Save draft</button></div>
+        </div>
       </div>
     </div>
-    <h2>Recent jobs</h2>
-    <div id="jobs"></div>
   </section>
 
-  <!-- SETTINGS -->
-  <section id="tab-settings" hidden>
-    <h1>Settings</h1>
-    <p class="lead">Changes apply straight away and are kept when the clipper restarts.</p>
-    <form id="f-settings">
-      <div class="settings">
-        <div class="card">
-          <h3>Posting</h3>
-          <label class="f">When a clip is ready<select name="posting.mode"><option value="review">Wait for my approval</option><option value="auto">Post automatically</option></select></label>
-          <label class="f">Posts per account per day<input type="number" name="posting.max_posts_per_day_per_account" min="1" max="50"></label>
-          <label class="f">Minutes between posts<input type="number" name="posting.min_minutes_between_posts" min="0" max="600"></label>
-          <label class="f">Minutes between posts for campaign clips<input type="number" name="posting.campaign_min_minutes_between_posts" min="0" max="600"></label>
-          <label class="f">Drop unposted clips after (hours)<input type="number" name="posting.drop_if_older_than_hours" min="1" max="168"></label>
-          <label class="f">Watermark on clips<input name="render.watermark" placeholder="@blackframe"></label>
-        </div>
-        <div class="card">
-          <h3>Clip picking</h3>
-          <label class="switch"><input type="checkbox" name="game_filter.enabled"> Only clip while they play GTA 6</label>
-          <label class="switch"><input type="checkbox" name="posting.gta_ignores_daily_cap"> GTA 6 clips keep posting after the daily cap</label>
-          <label class="switch"><input type="checkbox" name="analysis.llm.enabled"> Let Claude pick and caption clips</label>
-          <label class="f">Lowest score to keep (0–100)<input type="number" name="analysis.llm.min_score" min="0" max="100"></label>
-          <label class="f">Clips per 10-minute chunk<input type="number" name="analysis.max_clips_per_segment" min="1" max="5"></label>
-          <label class="f">Build-up before the moment (seconds)<input type="number" name="analysis.pre_roll_s" min="0" max="60"></label>
-          <label class="f">Check who's live every (seconds)<input type="number" name="monitor.poll_seconds" min="20" max="600"></label>
-        </div>
-        <div class="card">
-          <h3>Streamers</h3>
-          <div id="st-toggles"></div>
-        </div>
-      </div>
-      <p><button class="btn primary">Save settings</button></p>
-    </form>
-  </section>
+  <section id="drafts" hidden><div class="head"><h1>Drafts</h1><div class="bar" id="d-bar"></div></div><div class="grid" id="d-list"></div>
+    <div id="d-more"></div></section>
+  <section id="schedule" hidden><div class="head"><h1>Schedule</h1><button class="btn small" data-tab="create"><i data-i="plus"></i>New post</button></div><div class="week" id="s-week"></div><h2>Going out next</h2><div id="s-list"></div></section>
+  <section id="posted" hidden><div class="head"><h1>Posted</h1><label class="c"><input type="checkbox" id="p-old"><span>Show posts from before the hub</span></label></div><div id="p-list"></div></section>
 
-  <!-- LOGS -->
-  <section id="tab-logs" hidden>
-    <h1>Logs</h1>
-    <p class="lead">The last 300 lines from the clipper. Refreshes every 5 seconds while open.</p>
-    <pre class="log" id="logs"></pre>
-  </section>
+  <section id="library" hidden>
+    <div class="head"><h1>Library</h1>
+      <input id="l-find" type="search" placeholder="Find a file" aria-label="Find a file" style="width:170px">
+      <form class="bar" id="l-form" style="flex-wrap:nowrap"><input id="l-url" type="url" placeholder="Paste a link to import" aria-label="Link to a video or picture you have the rights to" style="width:230px"><button class="btn" id="l-import">Import</button></form>
+      <button class="btn" id="l-open"><i data-i="folder-open"></i>Open folder</button><button class="btn go" id="l-browse"><i data-i="upload"></i>Upload</button></div>
+    <input type="file" id="l-file" multiple hidden accept=".mp4,.mov,.m4v,.webm,.mkv,.jpg,.jpeg,.png,.webp">
+    <p class="small" id="l-up" hidden style="margin-bottom:14px"></p>
+    <div class="grid" id="l-list"></div></section>
+
+  <section id="results" hidden><div class="head"><h1>Results</h1><div class="bar" id="r-bar"></div></div><div id="r-body"></div></section>
+
+  <section id="tools" hidden><div class="head"><h1>Tools</h1></div>
+    <div class="two">
+      <div class="card"><h2>Connection check</h2><p class="note">Checks every key, account and tool Blackframe needs.</p><div><button class="btn" data-job="health">Run check</button></div></div>
+      <div class="card"><h2>Test post</h2><p class="note">Sends a 10 second test video, private on TikTok and YouTube and as an Instagram Story. It waits for your approval in Drafts first.</p><div><button class="btn" data-job="test_post">Start test post</button></div></div>
+      <div class="card"><h2>Self-test</h2><p class="note">Runs the app's own tests. Nothing is posted.</p><div><button class="btn" data-job="selftest">Run self-test</button></div></div>
+    </div>
+    <h2>Recent jobs</h2><div id="t-jobs" class="col"></div>
+    <h2>Log</h2><pre class="log" id="t-log" tabindex="0"></pre></section>
+
+  <section id="settings" hidden><div class="head"><h1>Settings</h1><p class="small">Changes save themselves.</p></div><div class="two" id="set-body"></div></section>
 </main>
 </div>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="cmd" aria-label="Search and jump"><input id="cmd-in" placeholder="Search posts, videos and pages" aria-label="Search" autocomplete="off"><div id="cmd-list" role="listbox"></div></dialog>
+<dialog id="pick" aria-labelledby="pick-h"><h2 id="pick-h">Pick from library</h2><div class="grid" id="pick-list"></div><div class="bar"><button class="btn go" id="pick-ok">Add selected</button><button class="btn" id="pick-no">Cancel</button></div></dialog>
+<dialog id="cut" aria-labelledby="cut-h"><div class="col sw"><h2 id="cut-h">Cut into clips</h2>
+  <p class="note">Finds the best moments in a long video and saves each as a vertical draft with captions.</p>
+  <label class="f">What should it look for?<textarea id="cut-notes" rows="3" placeholder="For example: the funniest answers, and any practical tips"></textarea></label>
+  <label class="f">How it fits<select id="cut-layout"><option value="fit">Whole picture, blurred edges</option><option value="fill">Fill the screen, crop the sides</option></select></label>
+  <label class="c"><input type="checkbox" id="cut-ai"><span>Made with AI</span></label>
+  <div class="bar"><button class="btn go" id="cut-ok">Find clips</button><button class="btn" id="cut-no">Cancel</button></div></div></dialog>
+<dialog id="sure" aria-labelledby="sure-h"><h2 id="sure-h"></h2><p class="note" id="sure-p"></p><div class="bar" style="margin-top:18px"><button class="btn go" id="sure-ok"></button><button class="btn" id="sure-no">Cancel</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+
 <script>
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ago = t => { if (!t) return "never"; const s = Math.round(Date.now()/1000 - t); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s/60)} min ago` : s < 86400 ? `${Math.round(s/3600)} h ago` : new Date(t*1000).toLocaleDateString(); };
-const clock = t => t ? new Date(t*1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "";
+"use strict";
+const $ = id => document.getElementById(id);
+const P = {tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", x: "X"};
+// Builds elements with textContent only, so captions and file names can never become markup.
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "on") for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Clipper":"1"}, body:JSON.stringify(body)});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `request failed (${r.status})`);
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"X-Clipper": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "Something went wrong");
   return j;
 }
-function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4000); }
-
-/* tabs */
-let tab = "review";
-function show(name) {
-  tab = name;
-  $$("nav button[data-tab]").forEach(b => b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $$("main > section").forEach(s => s.hidden = s.id !== "tab-" + name);
-  refresh();
+// Icons: Lucide (ISC licence). Platform marks: Simple Icons (CC0).
+const ICON = {"tiktok": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z", "instagram": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077", "youtube": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z", "x": "M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z", "clapperboard": "M12.296 3.464l3.02 3.956M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3zM3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.18 5.276l3.1 3.899", "square-pen": "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z", "inbox": "M22 12 16 12 14 15 10 15 8 12 2 12M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11", "calendar-days": "M8 2v3M16 2v3M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01", "circle-check": "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M16 9l-5.5 5.5L8 12", "images": "M22 11l-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2M12 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M10 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2", "chart-column": "M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3", "wrench": "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z", "settings": "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "search": "M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "play": "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z", "plus": "M5 12h14M12 5v14", "trash-2": "M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "copy": "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", "upload": "M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "link": "M11 6l1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13M13 18l-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11M9 15l6-6", "folder-open": "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2", "sparkles": "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "arrow-up": "M5 12l7-7 7 7M12 19V5", "arrow-left": "M12 19l-7-7 7-7M19 12H5", "refresh-cw": "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5", "scissors": "M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8.12 8.12 12 12M20 4 8.12 15.88M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14.8 14.8 20 20", "pencil": "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4", "check": "M20 6 9 17l-5-5", "send": "M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3 9.34 14.66", "user": "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "undo-2": "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11", "close": "M18 6L6 18M6 6l12 12"};
+function ic(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i" + (P[name] ? " logo" : "")); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICON[name]); s.append(p); return s;
 }
-$$("nav button[data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
-
-/* state */
-let S = null;
-async function loadState() {
-  try { S = await api("/api/state"); } catch (e) { $("#foot").innerHTML = `<span class="dot"></span>Can't reach the clipper. Is it running?`; return; }
-  const live = S.streamers.filter(s => s.live).length, rec = S.streamers.filter(s => s.recording).length;
-  $("#foot").innerHTML = `<span class="dot ${live ? "on" : ""}"></span>${live ? `${live} live, ${rec} recording` : "Nobody live"}<br>${S.mode === "auto" ? "Posting automatically" : "Waiting for your approval"}${S.ai ? "" : "<br>Claude key missing"}`;
-  $("#n-review").textContent = (S.counts.pending_review || 0) + (S.counts.test_pending || 0) || "";
-  $("#n-live").textContent = live || "";
-  $("#poll-s").textContent = S.settings["monitor.poll_seconds"];
+document.querySelectorAll("[data-i]").forEach(e => e.replaceWith(ic(e.dataset.i)));
+const logos = ps => el("div", {className: "logos", title: names(ps), role: "img", "aria-label": names(ps)}, ps.map(ic));
+let toastT;
+function toast(text, bad, undo) {
+  $("toast").replaceChildren(el("span", {}, text), ...(undo ? [el("button", {on: {click: () => { $("toast").hidden = true; run(null, undo); }}}, "Undo")] : []));
+  $("toast").className = bad ? "bad" : ""; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, bad || undo ? 8000 : 3500);
 }
-
-/* review */
-let clips = [], sel = 0;
-function scoreClass(s) { return s >= 80 ? "hi" : s >= 65 ? "mid" : "lo"; }
-async function loadReview(keepFocus) {
-  const fresh = await api("/api/clips?status=pending_review,test_pending&limit=60");
-  if (keepFocus && JSON.stringify(fresh.map(c => c.id)) === JSON.stringify(clips.map(c => c.id))) return;
-  clips = fresh; sel = Math.min(sel, Math.max(clips.length - 1, 0));
-  $("#review-strip").innerHTML = S ? `<span class="chip"><b>${clips.length}</b> waiting</span><span class="chip"><b>${S.counts.approved || 0}</b> queued to post</span><span class="chip"><b>${S.posted_24h}</b> posted in 24 h</span>` : "";
-  if (!clips.length) {
-    const live = S && S.streamers.some(s => s.recording);
-    $("#queue").innerHTML = `<div class="empty"><h3>Nothing to review</h3>${live ? "A stream is recording. New clips arrive about every 10 minutes." : "When a streamer goes live on GTA 6, clips arrive here about every 10 minutes. To try it now, use Tools → Clip a past stream."}</div>`;
-    return;
-  }
-  $("#queue").innerHTML = clips.map((c, i) => `
-    <article class="clip ${i === sel ? "sel" : ""} ${c.status === "test_pending" ? "test" : ""}" data-i="${i}" data-id="${c.id}">
-      <div class="phone"><video src="${esc(c.preview_url)}" preload="metadata" controls playsinline></video><span class="score ${scoreClass(c.score)}">${Math.round(c.score)}</span></div>
-      <div class="meta"><span><b>${esc(c.streamer)}</b>, ${Math.round(c.duration || 0)} s</span><span>Clip ${c.id}, ${ago(c.created_at)}</span></div>
-      ${c.campaign_hint ? `<div class="strip" style="margin:0"><span class="tag camp">Campaign: ${esc(c.campaign_hint)}</span></div>` : c.kind === "original" ? `<div class="strip" style="margin:0"><span class="tag own">Your video</span></div>` : ""}
-      <div class="hook">${esc(c.hook)}</div>
-      ${c.status === "test_pending" ? `<p class="why">Test post. Approving posts it privately on TikTok and YouTube and as an Instagram Story.</p>` : c.reason ? `<p class="why">${esc(c.reason)}</p>` : ""}
-      <label class="f">Caption<textarea rows="2" data-k="caption">${esc(c.caption)}</textarea></label>
-      <label class="f">Hashtags<input data-k="hashtags" value="${esc((c.hashtags || []).join(" "))}"></label>
-      <label class="f">YouTube title<input data-k="yt_title" maxlength="100" value="${esc(c.yt_title)}"></label>
-      <div class="actions"><button class="btn go" data-act="approve">Approve and post</button><button class="btn no" data-act="reject">Bin</button></div>
-    </article>`).join("");
+// Runs a click's work with its button disabled, and shows what went wrong.
+async function run(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; } }
+function sure(title, text, ok) {
+  $("sure-h").textContent = title; $("sure-p").textContent = text; $("sure-ok").textContent = ok;
+  $("sure").returnValue = ""; $("sure").showModal();
+  return new Promise(res => $("sure").addEventListener("close", () => res($("sure").returnValue === "yes"), {once: true}));
 }
-async function saveEdits(card) {
-  const body = {}; card.querySelectorAll("[data-k]").forEach(el => body[el.dataset.k] = el.value);
-  await api(`/api/clips/${card.dataset.id}/edit`, body);
-}
-async function decide(card, act) {
-  card.querySelectorAll("button").forEach(b => b.disabled = true);
-  try {
-    if (act === "approve") await saveEdits(card);
-    await api(`/api/clips/${card.dataset.id}/${act}`, {});
-    toast(act === "approve" ? `Clip #${card.dataset.id} approved. It posts at the next free slot.` : `Clip #${card.dataset.id} binned.`);
-    clips.splice(+card.dataset.i, 1); await loadState(); await loadReview();
-  } catch (e) { toast(e.message, true); card.querySelectorAll("button").forEach(b => b.disabled = false); }
-}
-$("#queue").addEventListener("click", e => {
-  const b = e.target.closest("button[data-act]"), card = e.target.closest(".clip");
-  if (card) { sel = +card.dataset.i; $$(".clip").forEach((c, i) => c.classList.toggle("sel", i === sel)); }
-  if (b) decide(card, b.dataset.act);
-});
-$("#queue").addEventListener("change", e => { const card = e.target.closest(".clip"); if (card && e.target.dataset.k) saveEdits(card).then(() => toast("Saved")).catch(err => toast(err.message, true)); });
-document.addEventListener("keydown", e => {
-  if (tab !== "review" || e.target.closest("input,textarea,select") || e.metaKey || e.ctrlKey) return;
-  const cards = $$(".clip"); if (!cards.length) return;
-  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { sel = Math.max(0, Math.min(cards.length - 1, sel + (e.key === "ArrowRight" ? 1 : -1))); cards.forEach((c, i) => c.classList.toggle("sel", i === sel)); cards[sel].scrollIntoView({block:"nearest", behavior:"smooth"}); e.preventDefault(); }
-  else if (e.key === "a" || e.key === "A") decide(cards[sel], "approve");
-  else if (e.key === "x" || e.key === "X") decide(cards[sel], "reject");
-  else if (e.key === " ") { const v = cards[sel].querySelector("video"); v.paused ? v.play() : v.pause(); e.preventDefault(); }
-});
-
-/* live */
-function renderLive() {
-  if (!S) return;
-  $("#last-poll").textContent = "Last checked: " + ago(S.last_poll);
-  $("#worker").textContent = S.processing ? `Finding clips in ${S.processing}` : S.queue ? `${S.queue} chunk(s) waiting for analysis` : "Clip finder idle";
-  $("#streamers").innerHTML = S.streamers.map(s => `
-    <article class="st ${s.live ? "live" : ""}">
-      <h3><span><span class="dot ${s.live ? "on" : ""}"></span>${esc(s.name)}</span>
-        <label class="switch" title="Watch this streamer"><input type="checkbox" data-st="${esc(s.name)}" ${s.enabled ? "checked" : ""}> ${s.enabled ? "Watching" : "Paused"}</label></h3>
-      ${s.live ? `<p class="title"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || "Untitled stream")}</a></p>
-        <div class="strip" style="margin:0">${s.is_gta ? `<span class="tag gta">GTA 6</span>` : `<span class="tag">${esc(s.category || "Not GTA 6")}</span>`}${s.recording ? `<span class="tag rec">Recording</span>` : ""}</div>
-        <dl class="kv"><dt>Platform</dt><dd>${esc(s.platform)}</dd><dt>Viewers</dt><dd>${(s.viewers || 0).toLocaleString()}</dd><dt>Live for</dt><dd>${ago(s.since).replace(" ago","")}</dd><dt>Chat messages</dt><dd>${s.chat_msgs.toLocaleString()}</dd><dt>Clips this stream</dt><dd>${s.clips_made}</dd></dl>`
-      : `<dl class="kv">${Object.entries(s.handles).map(([p, h]) => `<dt>${esc(p)}</dt><dd>${esc(h)}</dd>`).join("")}</dl><p class="why">${s.enabled ? "Offline" : "Paused: not being checked"}</p>`}
-      ${s.error ? `<p class="err">Last check failed: ${esc(s.error)}</p>` : ""}
-    </article>`).join("");
-}
-$("#streamers").addEventListener("change", async e => {
-  const n = e.target.dataset.st; if (!n) return;
-  try { await api("/api/settings", {"streamers.enabled": {[n]: e.target.checked}}); toast(`${n} ${e.target.checked ? "is being watched" : "is paused"}`); await loadState(); renderLive(); } catch (err) { toast(err.message, true); }
-});
-$("#poll-now").onclick = async () => { await api("/api/poll", {}); toast("Checking now…"); setTimeout(() => loadState().then(renderLive), 4000); };
-
-/* posted */
-async function loadPosted() {
-  const [acc, appr, posted] = await Promise.all([api("/api/accounts"), api("/api/clips?status=approved,posting&limit=50"), api("/api/clips?status=posted,failed&limit=50")]);
-  $("#accounts").innerHTML = acc.length ? acc.map(a => `<tr><td>${esc(a.platform)} @${esc(a.username)}</td><td>${a.posts_24h} of ${a.limit}</td><td>${a.next_slot == null ? "Daily limit reached" : a.next_slot <= Date.now()/1000 + 5 ? "Now" : clock(a.next_slot)}</td></tr>`).join("") : `<tr><td colspan="3">No posting accounts loaded yet. Run Tools → Check connections.</td></tr>`;
-  $("#approved").innerHTML = appr.length ? appr.map(c => `<tr><td>#${c.id} ${esc(c.hook)}</td><td>${esc(c.streamer)}</td><td>${Math.round(c.score)}</td><td>${ago(c.created_at)}</td></tr>`).join("") : `<tr><td colspan="4">Nothing waiting. Approved clips appear here until they post.</td></tr>`;
-  $("#posted").innerHTML = posted.length ? posted.map(c => `<tr><td>#${c.id} ${esc(c.hook)}</td><td>${esc(c.streamer)}</td><td>${ago(c.posted_at)}</td><td>${c.status === "failed" ? `<span class="bad">Failed</span>` : c.posts.map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.platform)}</a>` : `<span class="${p.ok ? "" : "bad"}">${esc(p.platform)}${p.ok ? " (processing)" : ": " + esc(p.error)}</span>`).join(", ")}${c.posts.some(p => !p.ok && p.error !== "pending") || (c.status === "posted" && new Set(c.posts.map(p => p.platform)).size < (S && S.platforms ? S.platforms.length : 4)) ? ` <button class="btn" data-repost="${c.id}">Post where it's missing</button>` : ""}</td></tr>`).join("") : `<tr><td colspan="4">Nothing posted yet.</td></tr>`;
-}
-
-/* money */
-const PLAT = {tiktok:"TikTok", instagram:"Instagram", youtube:"YouTube", x:"X"};
+$("sure-ok").onclick = () => $("sure").close("yes"); $("sure-no").onclick = () => $("sure").close("");
+const date = t => new Date(t * 1000);
+const hm = t => date(t).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+const day = t => date(t).toLocaleDateString([], {weekday: "short", day: "numeric", month: "short"});
+const when = t => `${day(t)}, ${hm(t)}`;
 const num = n => n == null ? "–" : Number(n).toLocaleString();
-let M = null;
-function meter(label, now, need, pct) {
-  return `<div class="meter"><span>${label}</span><span><b>${num(now)}</b> of ${num(need)}</span><div class="bar"><i class="${pct >= 100 ? "full" : ""}" style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div></div>`;
+const url = ref => "/media/" + ref.split("/").map(encodeURIComponent).join("/");
+const names = ps => ps.map(p => P[p]).join(", ");
+const safe = u => /^https:\/\//.test(u || "") ? u : null;
+
+// A still of the media. Videos only load when you press play, so long lists stay quick.
+function shot(m, plays) {
+  const box = el("div", {className: "shot"});
+  if (!m.exists && m.exists !== undefined) return box;
+  box.append(el("img", {src: "/thumb/" + m.ref.split("/").map(encodeURIComponent).join("/"), alt: "", loading: "lazy", decoding: "async", on: {error: e => e.target.remove()}}));
+  if (plays && m.kind === "video") box.append(el("button", {className: "play", "aria-label": "Play", on: {click: e => { e.stopPropagation(); box.replaceChildren(el("video", {src: url(m.ref), controls: true, autoplay: true, playsInline: true})); }}}, ic("play")));
+  return box;
 }
-function left(deadline) {
-  const s = Math.round(deadline - Date.now()/1000);
-  if (s <= 0) return `<span class="late">Window closed</span>`;
-  return `<span class="${s < 600 ? "late" : "soon"}">${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}</span>`;
+function thumb(p, plays) { return p.media.length ? shot(p.media[0], plays) : el("div", {className: "words"}, p.caption || Object.values(p.options.captions || {})[0] || ""); }
+
+/* ── tabs ── */
+let S = null, tab = "";
+const load = {studio, create: drawCompose, drafts, schedule, posted, library, results, tools, settings};
+async function go(t) {
+  if (!load[t]) t = "studio";
+  tab = t; history.replaceState(null, "", "#" + t);
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== t);
+  document.querySelectorAll("nav button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  try { await load[t](); } catch (e) { toast(e.message, true); }
 }
-async function loadMoney() {
-  M = await api("/api/money");
-  $("#money-when").textContent = M.refreshed_at ? "Numbers from " + ago(M.refreshed_at) : "Numbers not read yet";
-  $("#money-mix").innerHTML = `Last 30 days: <b>${M.originals_30d}</b> own videos, <b>${M.clips_30d}</b> stream clips`;
-  const open = M.submit.filter(p => !p.late);
-  $("#n-money").textContent = open.length || "";
-  $("#submit-wrap").hidden = !M.submit.length;
-  $("#submit").innerHTML = M.submit.map(p => `<tr><td>#${p.clip_id} ${esc(p.hook)}</td><td>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(PLAT[p.platform] || p.platform)}</a>` : esc(PLAT[p.platform] || p.platform) + " (processing)"}</td><td>${(p.campaigns || []).map(c => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)).join("<br>")}</td><td>${left(p.deadline)}</td><td class="inline">${p.url ? `<button class="btn" data-copy="${esc(p.url)}">Copy link</button>` : ""}<button class="btn go" data-sub="${p.id}">Mark submitted</button></td></tr>`).join("");
-  $("#prog").innerHTML = M.platforms.map(r => {
-    const editable = r.programme && r.followers_source !== "auto";
-    return `<article class="card ${r.eligible ? "yes" : ""}">
-      <h3>${esc(PLAT[r.platform])}${r.programme ? `: ${esc(r.programme)}` : ""}</h3>
-      ${r.programme ? meter(r.followers_label[0].toUpperCase() + r.followers_label.slice(1), r.followers_now, r.followers, r.followers_pct)
-        + meter(r.views_label[0].toUpperCase() + r.views_label.slice(1), r.views_now, r.views, r.views_pct) : ""}
-      ${r.programme ? `<p><b>${r.eligible ? "Qualifies now: apply in the app" : "Not there yet"}</b></p>` : ""}
-      <p>${esc(r.note)}</p>
-      ${editable ? `<div class="inline"><input type="number" min="0" data-fol="${r.platform}" value="${r.followers_source === "you" ? r.followers_now : ""}" placeholder="${esc(r.followers_label)}" aria-label="${esc(PLAT[r.platform])} ${esc(r.followers_label)}"><button class="btn" data-folsave="${r.platform}">Save</button></div><p class="why">Post for Me doesn't share this count, so type it in from the app.</p>` : ""}
-      ${r.error ? `<p class="err">${esc(r.error)}</p>` : ""}
-      ${/feed access/.test(r.error || "") ? `<button class="btn" data-feedlink="${r.platform}">Allow view stats for ${esc(PLAT[r.platform])}</button>` : ""}
-    </article>`;
-  }).join("");
-  $("#camps").innerHTML = M.campaigns.length ? M.campaigns.map(c => `<tr>
-      <td>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${c.notes ? `<br><span class="why">${esc(c.notes)}</span>` : ""}</td>
-      <td>${esc(c.streamers.join(", "))}<br><span class="why">${esc(c.platforms.map(p => PLAT[p] || p).join(", "))}${c.past_videos_only ? (c.source_channel ? " · clips new uploads automatically" : " · past videos only, no channel set") : c.any_game !== false ? " · any game" : " · GTA 6 only"}${c.brief ? "" : " · no brief yet"}</span></td>
-      <td>${c.rate_per_1000 ? `$${c.rate_per_1000.toFixed(2)} per 1,000 views` : esc(c.pool || "–")}${c.min_views ? `<br><span class="why">Needs ${num(c.min_views)} views to pay</span>` : ""}</td>
-      <td>${num(c.submitted_views)} from ${c.submitted} links${c.estimate != null ? `<br><span class="why">About $${c.estimate.toFixed(2)}</span>` : ""}${c.min_reached === false ? `<br><span class="why">Below the minimum so far</span>` : ""}</td>
-      <td><label class="switch"><input type="checkbox" data-camp-on="${esc(c.id)}" ${c.active ? "checked" : ""}> ${c.live ? "On" : c.active ? "Ended" : "Off"}</label></td>
-      <td><button class="btn" data-camp-edit="${esc(c.id)}">Edit</button></td></tr>`).join("") : `<tr><td colspan="6">No campaigns yet.</td></tr>`;
+document.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
+async function state() {
+  try { S = await api("/api/state"); } catch { $("foot").textContent = "Blackframe isn't running"; return; }
+  const c = S.counts;
+  $("n-drafts").textContent = (c.pending_review || 0) + (c.test_pending || 0) + (c.failed || 0) || "";
+  $("n-schedule").textContent = (c.approved || 0) + (c.posting || 0) || "";
+  $("n-tools").textContent = S.jobs_running || "";
+  $("foot").textContent = S.accounts.length ? `${S.accounts.length} account${S.accounts.length > 1 ? "s" : ""} connected` : "No accounts connected";
+  $("banner").hidden = !S.account_error; $("banner-text").textContent = S.account_error ? `Nothing can post right now. ${S.account_error}` : "";
 }
-function campForm(c) {
-  const f = $("#f-camp"); f.hidden = false;
-  $("#camp-title").textContent = c ? `Edit ${c.name}` : "Add a campaign";
-  $("#camp-del").hidden = !c;
-  c = c || {platforms:["tiktok","instagram","youtube"], streamers:[], disclosure:"#ad", active:true, any_game:true};
-  ["id","name","url","ends","disclosure","on_screen","tags","rate_per_1000","pool","min_views","notes","brief","source_channel"].forEach(k => f.elements[k].value = c[k] ?? "");
-  f.elements.active.checked = !!c.active;
-  f.elements.any_game.checked = c.any_game !== false;
-  f.elements.past_videos_only.checked = !!c.past_videos_only;
-  $("#camp-streamers").innerHTML = M.streamers.map(n => `<label><input type="checkbox" value="${esc(n)}" ${c.streamers.includes(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
-  $("#camp-platforms").innerHTML = Object.entries(PLAT).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${c.platforms.includes(k) ? "checked" : ""}> ${v}</label>`).join("");
-  f.scrollIntoView({behavior:"smooth", block:"start"});
+
+/* ── AI video ── */
+let V = null, A = null, vSaveT, vDirty = false;          // the open project, the Higgsfield account
+const studioDo = (what, body) => api("/api/studio/" + what, body);
+async function studio() {
+  if (V) { V = (await api("/api/studio")).find(p => p.id === V.id) || null; }
+  $("v-home").hidden = !!V; $("v-one").hidden = !V;
+  if (V) drawProject(); else await drawHome();
+  if (!A) account();
 }
-$("#camp-new").onclick = () => campForm(null);
-$("#camp-cancel").onclick = () => $("#f-camp").hidden = true;
-$("#camp-del").onclick = async () => {
-  const id = $("#f-camp").elements.id.value; if (!id || !confirm("Delete this campaign? Posts already made keep their links.")) return;
-  try { await api(`/api/campaigns/${encodeURIComponent(id)}/delete`, {}); $("#f-camp").hidden = true; toast("Campaign deleted"); loadMoney(); } catch (e) { toast(e.message, true); }
-};
-$("#f-camp").onsubmit = async e => {
-  e.preventDefault();
-  const f = e.target, body = Object.fromEntries(new FormData(f));
-  body.active = f.elements.active.checked;
-  body.any_game = f.elements.any_game.checked;
-  body.past_videos_only = f.elements.past_videos_only.checked;
-  body.streamers = $$("#camp-streamers input:checked").map(i => i.value);
-  body.platforms = $$("#camp-platforms input:checked").map(i => i.value);
-  try { await api("/api/campaigns", body); f.hidden = true; toast("Campaign saved"); loadMoney(); } catch (err) { toast(err.message, true); }
-};
-$("#tab-money").addEventListener("click", async e => {
-  const t = e.target;
-  try {
-    if (t.dataset.copy) { await navigator.clipboard.writeText(t.dataset.copy); toast("Link copied"); }
-    else if (t.dataset.sub) { await api(`/api/posts/${t.dataset.sub}/submitted`, {submitted:true}); toast("Marked submitted"); loadMoney(); }
-    else if (t.dataset.campEdit) campForm(M.campaigns.find(c => c.id === t.dataset.campEdit));
-    else if (t.dataset.folsave) { const p = t.dataset.folsave; await api("/api/money/followers", {[p]: $(`[data-fol="${p}"]`).value}); toast("Saved"); loadMoney(); }
-    else if (t.dataset.feedlink) { const j = await api("/api/money/feed-link", {platform: t.dataset.feedlink}); window.open(j.url, "_blank", "noopener"); toast("Sign in and allow access in the new tab, then press Refresh numbers."); }
-    else if (t.id === "money-refresh") { await api("/api/money/refresh", {}); toast("Reading views from each account. This takes a minute."); setTimeout(loadMoney, 30000); }
-  } catch (err) { toast(err.message, true); }
+async function account(fresh) { try { A = await api("/api/studio/account" + (fresh ? "?fresh=1" : "")); } catch (e) { return toast(e.message, true); } drawAccount(); if (V && tab === "studio" && !typing()) drawProject(); }
+function drawAccount() {
+  const job = (kind, text) => async () => { await api("/api/jobs", {kind}); toast(text); watch(kind); };
+  const need = {install: ["Connect Higgsfield to make clips", "It uses the credits of the plan you already have. First install its official tool.", btn("Install it", job("hf_install", "Installing. This takes a minute or two."), "go")],
+    signin: ["Sign in to Higgsfield", "It opens Higgsfield's own page in your browser. You see the price before anything is made.", btn("Sign in", job("hf_signin", "Finish signing in, in your browser"), "go")],
+    workspace: ["Which workspace should pay?", "", (A.workspaces || []).map(w => btn(w.credits == null ? w.name : `${w.name} (${num(w.credits)} credits)`, async () => { await studioDo("workspace", {workspace: w.id}); await account(true); }, ""))]}[A.need];
+  $("v-hf").replaceChildren(...(need ? [] : [el("span", {className: A.error ? "err" : "small"}, A.error || (A.credits == null ? "Higgsfield connected" : `${num(A.credits)} Higgsfield credits`))]));
+  $("v-setup").replaceChildren(...(need ? [el("div", {className: "card between", style: "flex-direction:row;flex-wrap:wrap;margin-top:22px"}, el("div", {}, el("h2", {}, need[0]), el("p", {className: "note"}, need[1])), el("div", {className: "bar"}, need[2]))] : []));
+}
+// Follows a background job and refreshes when it ends.
+async function watch(kind) {
+  for (;;) {
+    await new Promise(r => setTimeout(r, 2500));
+    let j; try { j = (await api("/api/jobs")).find(j => j.kind === kind); } catch { continue; }
+    if (!j) return;
+    if (j.status === "running") { if (V && $("v-job")) $("v-job").textContent = (j.lines.at(-1) || "").replace(/^\S+\s+/, ""); if (kind === "make") await freshen(); continue; }
+    if (j.status === "failed") toast((j.lines.at(-1) || "It didn't work").replace(/^\S+\s+(failed: )?/, ""), true);
+    else if (kind === "build") toast("Your video is ready in Drafts"); else if (kind === "make") toast("Scenes ready"); else if (kind === "import") { toast("Imported"); if (tab === "library") await library(); return state(); }
+    await account(true); await state(); if (tab === "studio") { await flush(); if (!typing()) await studio(); } return;
+  }
+}
+const typing = () => $("v-one").contains(document.activeElement) && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
+const made = p => JSON.stringify(p.scenes.map(s => [s.id, s.media, s.hf_job, s.error]));
+async function freshen() {
+  if (!V || typing() || vDirty) return;
+  const p = (await api("/api/studio")).find(p => p.id === V.id);
+  if (p && V && p.id === V.id && made(p) !== made(V)) { V = p; drawProject(); }
+}
+async function drawHome() {
+  const list = await api("/api/studio");
+  $("v-list").replaceChildren(...(list.length ? [el("h2", {}, "Your AI videos"), el("div", {className: "grid"}, list.map(p => {
+    const n = p.scenes.filter(s => !s.missing).length, first = p.scenes.find(s => s.media && s.media.exists);
+    return el("article", {className: "post"}, el("button", {className: "choose", "aria-label": `Open ${p.title}`, on: {click: () => open1(p)}}, first ? shot(first.media) : el("div", {className: "words"}, p.title)),
+      el("div", {className: "between", style: "align-items:start"}, el("div", {className: "in"}, el("h3", {}, p.title || "Untitled"),
+        el("p", {className: "small"}, ({pending_review: "In Drafts", approved: "Scheduled", posting: "Posting", posted: "Posted"}[p.post_status]) || `${n} of ${p.scenes.length} scenes ready`)),
+        icon("trash-2", "Delete", async () => { if (await sure("Delete this project?", "The script goes. Its clips stay in your library, and so does any draft.", "Delete")) { await studioDo("delete", {id: p.id}); await drawHome(); } })));
+  }))] : []));
+}
+function open1(p) { V = p; $("v-home").hidden = true; $("v-one").hidden = false; drawProject(); scrollTo(0, 0); }
+$("v-plan").onclick = e => run(e.currentTarget, async () => { e.target.textContent = "Writing…"; try { open1(await studioDo("plan", {idea: $("v-idea").value, look: $("v-look").value, seconds: $("v-len").value, mix: $("v-mix").value})); $("v-idea").value = ""; $("v-idealist").replaceChildren(); } finally { e.target.textContent = "Write the script"; } });
+$("v-ideas").onclick = e => run(e.currentTarget, async () => { e.target.textContent = "Thinking…"; try {
+  const r = await studioDo("ideas", {hint: $("v-idea").value});
+  $("v-idealist").replaceChildren(...r.ideas.map(t => el("button", {className: "idea", on: {click: () => { $("v-idea").value = t; $("v-idea").focus(); }}}, t)));
+} finally { e.target.textContent = "Give me ideas"; } });
+$("v-own").onclick = e => pick(e.currentTarget, false, async sel => { if (sel.length) open1(await studioDo("clips", {media: sel.map(m => m.ref)})); });
+const body1 = () => ({...V, scenes: V.scenes.map(({id, say, see, kind, seconds}) => ({id, say, see, kind, seconds}))});
+function changed() { vDirty = true; clearTimeout(vSaveT); vSaveT = setTimeout(() => flush().catch(e => toast(e.message, true)), 700); }
+let vSaving = Promise.resolve();
+function flush() {                                        // saves edits one after the other, never two at once
+  clearTimeout(vSaveT);
+  return vSaving = vSaving.catch(() => {}).then(async () => { if (!vDirty || !V) return; vDirty = false; try { await studioDo("save", body1()); } catch (e) { vDirty = true; throw e; } });
+}
+async function reshape(fn) { fn(); vDirty = false; clearTimeout(vSaveT); await vSaving.catch(() => {}); V = await studioDo("save", body1()); drawProject(); }
+async function make(ids) {
+  await flush();
+  const q = await studioDo("quote", {id: V.id, scenes: ids});
+  if (!q.new && !q.waiting) throw new Error("Every scene already has its clip");
+  if (q.new && !await sure(`Use ${num(q.credits)} credits?`, `Makes ${q.new} scene${q.new > 1 ? "s" : ""}.` + (q.balance != null ? ` You have ${num(q.balance)} credits.` : ""), "Make " + (q.new > 1 ? "them" : "it"))) return;
+  await api("/api/jobs", {kind: "make", id: V.id, scenes: ids, credits: q.credits}); toast("Making your scenes. You can leave this page."); watch("make");
+}
+function field(o, k, tag, props = {}) { return el(tag, {value: o[k] ?? "", ...props, on: {input: e => { o[k] = e.target.value; changed(); }}}); }
+function sceneCard(s, i) {
+  const has = s.media && s.media.exists, still = has && s.media.kind === "image" && s.kind === "video";
+  const move = d => reshape(() => V.scenes.splice(i + d, 0, V.scenes.splice(i, 1)[0]));
+  return el("div", {className: "scene"},
+    has ? shot(s.media, true) : el("div", {className: "shot" + (s.hf_job && !s.error ? " busy" : "")}, el("span", {}, s.hf_job ? "Being made" : `Scene ${i + 1}`)),
+    el("div", {className: "col", style: "gap:12px"},
+      el("div", {className: "pair"},
+        el("label", {className: "f"}, `Scene ${i + 1}: said out loud`, field(s, "say", "textarea", {maxLength: 400, placeholder: "Leave empty for no voice"})),
+        el("label", {className: "f"}, "What we see", field(s, "see", "textarea", {maxLength: 2000, placeholder: "The subject, the action, the place, the camera and the light"}))),
+      s.error ? el("p", {className: "err"}, s.error) : still && !s.hf_job ? el("p", {className: "small"}, "This picture becomes the first frame of the clip.") : null,
+      el("div", {className: "bar"}, s.hf_job ? btn("Check again", () => make([s.id])) : btn(still ? "Bring to life" : has ? "Make again" : "Make this one", () => make([s.id])),
+        el("select", {"aria-label": "Type", on: {change: e => run(e.currentTarget, () => reshape(() => s.kind = e.target.value))}}, el("option", {value: "video", selected: s.kind === "video"}, "Video clip"), el("option", {value: "image", selected: s.kind === "image"}, "Moving picture")),
+        s.say.trim() && V.voice ? null : el("label", {className: "bar small", style: "gap:6px"}, field(s, "seconds", "input", {type: "number", min: 2, max: 30}), "seconds"),
+        el("div", {className: "end"},
+          icon("images", "Use my own file", () => pick(null, true, async ([m]) => { await flush(); V = await studioDo("media", {id: V.id, scene: s.id, ref: m.ref}); drawProject(); })),
+          icon("copy", "Copy the description", async () => { await navigator.clipboard.writeText(s.see); toast("Copied"); }),
+          i ? icon("arrow-up", "Move up", () => move(-1)) : null,
+          icon("trash-2", "Remove scene", () => { const gone = V.scenes[i]; return reshape(() => V.scenes.splice(i, 1)).then(() => { if (!gone.media) toast("Scene removed", false, () => reshape(() => V.scenes.splice(i, 0, gone))); else toast("Scene removed. Its clip is in your library."); }); })))));
+}
+function drawProject() {
+  const missing = V.scenes.filter(s => s.missing || s.hf_job).length, words = V.scenes.reduce((n, s) => n + s.say.split(/\s+/).filter(Boolean).length, 0);
+  const models = A ? A.models : [], voices = A ? A.voices : [], model = models.find(m => m.id === V.model);
+  const choose = (k, opts) => el("select", {on: {change: e => reshape(() => V[k] = e.target.value)}}, opts.map(([v, t]) => el("option", {value: v, selected: v === V[k]}, t)));
+  const tick = (k, text, help) => el("label", {className: "c"}, el("input", {type: "checkbox", checked: V[k], on: {change: e => { V[k] = e.target.checked; changed(); }}}), el("span", {}, text, help ? el("small", {}, help) : null));
+  $("v-one").replaceChildren(
+    el("div", {className: "head"}, icon("arrow-left", "All AI videos", async () => { await flush(); V = null; await studio(); }), el("h1", {}, V.title || "Untitled")),
+    el("div", {className: "compose"},
+      el("div", {className: "col", style: "gap:12px"}, V.scenes.map(sceneCard), el("div", {}, btn("Add a scene", () => reshape(() => V.scenes.push({say: "", see: "", kind: "video", seconds: 5})), ""))),
+      el("div", {className: "col side"},
+        el("div", {className: "card"}, el("h2", {}, missing ? "Scenes" : "Scenes are ready"),
+          models.length ? el("label", {className: "f"}, "Video model", choose("model", models.map(m => [m.id, m.name])), model ? el("small", {}, model.about) : null) : null,
+          A && A.need ? el("p", {className: "small"}, "Connect Higgsfield on the AI video page, or add your own files.") : null,
+          missing ? el("div", {}, btn(`Make ${missing} scene${missing > 1 ? "s" : ""}`, () => make(null), "go")) : null,
+          el("p", {className: "small", id: "v-job"}, missing ? "You see the price first." : "")),
+        el("div", {className: "card sw"}, el("h2", {}, "Finished video"),
+          voices.length ? el("label", {className: "f"}, "Voice", choose("voice", [["", "No voice"], ...voices.map(v => [v, v])]), el("small", {}, "Free voices on your Mac. More natural ones are in System Settings, Accessibility, Spoken Content: look for Premium.")) : null,
+          tick("subs", "Word-by-word captions"), tick("own_sound", "Keep the clips' own sound", "Turned down while the voice speaks."),
+          el("label", {className: "f"}, "Headline on the video", field(V, "headline", "input", {maxLength: 80, placeholder: "Shown for the first few seconds"})),
+          el("label", {className: "f"}, "Question at the end", field(V, "end_question", "input", {maxLength: 60, placeholder: "None"})),
+          el("label", {className: "f"}, "Reason to follow, at the end", field(V, "end_follow", "input", {maxLength: 60, placeholder: "None"})),
+          words && V.voice ? el("p", {className: "small"}, `${words} words, about ${Math.round(words / 2.3)} seconds.`) : null,
+          el("div", {}, btn(V.post_status === "pending_review" ? "Build again" : "Build video", async () => { await flush(); if (V.scenes.some(s => !s.media || !s.media.exists)) throw new Error("Some scenes have no clip or picture yet"); await api("/api/jobs", {kind: "build", id: V.id}); toast("Building. It lands in Drafts, labelled as AI."); watch("build"); }, missing ? "" : "go")),
+          V.post_status === "pending_review" ? el("p", {className: "small"}, "The finished video is in ", el("a", {href: "#drafts", "data-tab": "drafts"}, "Drafts"), ".") : null))));
+}
+
+/* ── create ── */
+const blank = () => ({id: null, media: [], own: {}, plats: Object.keys(P), check: null, view: "tiktok", at: null});
+let C = blank();
+const F = {caption: "c-caption", tags: "c-tags", title: "c-title", ai: "c-ai", paid: "c-paid", story: "c-story"};
+for (const p in P) $("c-captions").append(el("label", {className: "f"}, P[p], el("textarea", {id: "own-" + p, rows: 2, placeholder: "Same as the main caption", on: {input: soon}})));
+const chosen = () => document.querySelector("[name=when]:checked").value;
+function form(whenValue) {
+  const captions = {}; for (const p in P) if ($("own-" + p).value.trim()) captions[p] = $("own-" + p).value;
+  return {id: C.id, media: C.media.map(m => m.ref), caption: $("c-caption").value, hashtags: $("c-tags").value, title: $("c-title").value,
+    captions, platforms: C.plats, ai: $("c-ai").checked, paid: $("c-paid").checked, story: $("c-story").checked, when: whenValue,
+    format: {on: single() && $("c-fmt").checked, layout: $("c-layout").value, captions: $("c-subs").checked, headline: $("c-headline").value,
+      ending: canEnd() && $("c-end").checked ? {question: $("c-endq").value, follow: $("c-endf").value} : null}};
+}
+const single = () => C.media.length === 1 && C.media[0].kind === "video";
+// Videos named ..._end already carry the ending. Longer than 10 minutes takes too long to render.
+const canEnd = () => single() && !/_end\.\w+$/.test(C.media[0].ref) && !(C.media[0].duration > 600);
+const ENDING = ["What should we make next?", "Follow for more"];
+let checkT, checkN = 0;
+function soon() { clearTimeout(checkT); checkT = setTimeout(check, 250); }
+async function check() {
+  const n = ++checkN;
+  try { const c = await api("/api/posts/check", form("draft")); if (n === checkN) { C.check = c; drawPlats(); } } catch (e) { toast(e.message, true); }
+}
+function drawPlats() {
+  const empty = !C.media.length && !$("c-caption").value.trim();
+  $("c-plats").replaceChildren(...Object.keys(P).map(p => {
+    const why = !empty && C.check ? C.check.platforms[p].problem : "", a = S && S.accounts.find(a => a.platform === p);
+    const paused = a && a.paused_until > Date.now() / 1000, on = C.plats.includes(p) && !why;
+    return el("label", {className: "plat" + (on ? "" : " off")}, ic(p), el("b", {}, P[p]),
+      el("input", {type: "checkbox", checked: on, disabled: !!why, on: {change: e => { C.plats = Object.keys(P).filter(k => k === p ? e.target.checked : C.plats.includes(k)); C.view = p; drawPlats(); }}}),
+      why ? el("small", {className: "why"}, why) : a ? el("small", {}, paused ? `Waiting until ${hm(a.paused_until)}` : `${a.posts_24h} of ${a.limit} today`) : null);
+  }));
+  const on = live();
+  if (!on.includes(C.view)) C.view = on[0] || "tiktok";
+  $("c-ptabs").replaceChildren(...on.map(p => el("button", {"aria-pressed": String(p === C.view), "aria-label": P[p], title: P[p], on: {click: () => { C.view = p; drawPlats(); }}}, ic(p))));
+  $("c-preview").hidden = empty || !on.length;
+  $("c-pv").textContent = C.check ? (C.view === "youtube" ? `${C.check.title}\n\n` : "") + C.check.platforms[C.view].text : "";
+  $("c-title-row").hidden = !C.plats.includes("youtube") || (C.media.length > 0 && !single());
+  $("c-format-card").hidden = !single(); $("c-end-card").hidden = !canEnd();
+}
+const live = () => C.plats.filter(p => !C.check || !C.check.platforms[p].problem);
+function drawCompose() {
+  const n = C.media.length;
+  $("c-heading").textContent = C.id ? `Edit post #${C.id}` : "New post";
+  $("c-stage").replaceChildren(...(n ? [shot(C.media[0], true), n === 1 ? el("button", {className: "x", title: "Remove", "aria-label": "Remove", on: {click: () => { C.media = []; drawCompose(); }}}, ic("close")) : null].filter(Boolean) : []));
+  $("c-drop").classList.toggle("slim", n > 0);
+  $("c-tray").hidden = n < 2;
+  $("c-tray").replaceChildren(...C.media.map((m, i) => el("div", {className: "tile"}, shot(m),
+    el("button", {className: "x", title: "Remove", "aria-label": "Remove", on: {click: () => { C.media.splice(i, 1); drawCompose(); }}}, ic("close")),
+    i ? el("button", {className: "mv", title: "Move earlier", "aria-label": "Move earlier", on: {click: () => { C.media.splice(i - 1, 0, C.media.splice(i, 1)[0]); drawCompose(); }}}, ic("arrow-left")) : null)));
+  drawWhen(); drawPlats(); soon();
+  api("/api/plan").then(p => { const used = p.items.filter(i => i.queued && i.at && i.id !== C.id).length, s = p.slots[used] || p.slots.at(-1); C.slot = s ? (p.slots[used] ? when(s) : "After the posts already queued") : ""; drawWhen(); }).catch(() => {});
+}
+function drawWhen() { const w = chosen(); $("c-at").hidden = w !== "at"; $("c-slot").textContent = {queue: C.slot || "", at: "", now: "Goes out straight away."}[w]; $("c-go").textContent = {queue: "Add to queue", at: "Schedule", now: "Post now"}[w]; }
+document.querySelectorAll("[name=when]").forEach(r => r.onchange = () => {
+  if (r.value === "at" && !$("c-at").value) $("c-at").value = local(Date.now() / 1000 + 3600);
+  drawWhen();
 });
-$("#tab-money").addEventListener("change", async e => {
-  const id = e.target.dataset.campOn; if (!id) return;
-  const c = M.campaigns.find(x => x.id === id);
-  try { await api("/api/campaigns", {...c, active: e.target.checked}); toast(`${c.name} ${e.target.checked ? "switched on" : "switched off"}`); loadMoney(); } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+const local = t => { const d = date(t); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+["c-caption", "c-tags", "c-title"].forEach(i => $(i).addEventListener("input", soon));
+["c-paid", "c-story"].forEach(i => $(i).addEventListener("change", soon));
+function reset() {
+  C = blank(); for (const k in F) { const f = $(F[k]); f.type === "checkbox" ? f.checked = k === "ai" && !!(S && S.settings["posting.label_ai"]) : f.value = ""; }
+  for (const p in P) $("own-" + p).value = "";
+  $("c-headline").value = $("c-at").value = ""; $("c-fmt").checked = $("c-subs").checked = false;
+  $("c-end").checked = true; [$("c-endq").value, $("c-endf").value] = ENDING;
+  $("c-own").open = $("c-format").open = false; document.querySelector("[name=when][value=queue]").checked = true;
+}
+$("c-clear").onclick = () => { const kept = keep(); reset(); drawCompose(); toast("Cleared", false, () => { restore(kept); drawCompose(); }); };
+// What you're writing survives a reload, a crash or a closed tab.
+const TEXT = ["c-caption", "c-tags", "c-title", "c-headline", "c-endq", "c-endf"];
+const keep = () => ({media: C.media, plats: C.plats, id: C.id, text: TEXT.map(i => $(i).value), own: Object.keys(P).map(p => $("own-" + p).value), ai: $("c-ai").checked, paid: $("c-paid").checked, story: $("c-story").checked, end: $("c-end").checked});
+function restore(k) {
+  C.media = k.media; C.plats = k.plats; C.id = k.id; TEXT.forEach((i, n) => $(i).value = k.text[n] ?? $(i).value); $("c-end").checked = k.end ?? true; Object.keys(P).forEach((p, n) => $("own-" + p).value = k.own[n]);
+  $("c-ai").checked = k.ai; $("c-paid").checked = k.paid; $("c-story").checked = k.story; $("c-own").open = k.own.some(Boolean);
+}
+addEventListener("pagehide", () => { try { const k = keep(); k.media.length || k.text[0].trim() ? localStorage.setItem("bf-post", JSON.stringify(k)) : localStorage.removeItem("bf-post"); } catch {} });
+async function bring() { try {
+  const k = JSON.parse(localStorage.getItem("bf-post")); if (!k) return;
+  const have = new Set((await api("/api/library")).map(f => f.ref)); k.media = k.media.filter(m => !m.ref.startsWith("library/") || have.has(m.ref)); restore(k);
+} catch {} }
+function edit(p, copy) {
+  reset();
+  C.id = copy ? null : p.id; C.media = p.media.filter(m => m.exists).map(m => ({...m})); C.plats = p.platforms;
+  $("c-caption").value = p.caption; $("c-tags").value = p.hashtags.join(" "); $("c-title").value = p.yt_title;
+  $("c-ai").checked = !!p.options.ai; $("c-paid").checked = !!p.options.paid; $("c-story").checked = !!p.options.story;
+  for (const k in p.options.captions || {}) $("own-" + k).value = p.options.captions[k];
+  $("c-own").open = Object.keys(p.options.captions || {}).length > 0;
+  if (!copy && p.scheduled_at) { document.querySelector("[name=when][value=at]").checked = true; $("c-at").value = local(p.scheduled_at); }
+  if (p.media.some(m => !m.exists)) toast("Its photo or video has been deleted, so add it again", true);
+  go("create"); scrollTo(0, 0);
+}
+async function save(btn, w) {
+  await run(btn, async () => {
+    if (w !== "draft") { await check(); C.plats = live(); if (!C.plats.length) throw new Error("None of the platforms can take this post yet"); }
+    if (w === "at") { if (!$("c-at").value) throw new Error("Pick a date and time"); w = new Date($("c-at").value).getTime() / 1000; }
+    if (w === "now" && !await sure("Post this now?", `It goes out on ${names(C.plats)} straight away.`, "Post now")) return;
+    const r = await api("/api/posts", form(w));
+    toast(r.job ? "Making the video. The post appears when it's ready." : w === "draft" ? "Draft saved" : w === "now" ? "Posting now" : w === "queue" ? "Added to the queue" : `Scheduled for ${when(w)}`);
+    reset(); await state(); go(r.job ? "tools" : w === "draft" ? "drafts" : "schedule");
+  });
+}
+$("c-go").onclick = e => save(e.target, chosen());
+$("c-draft").onclick = e => save(e.target, "draft");
+$("c-write").onclick = () => run($("c-write"), async () => {
+  const words = $("c-write").querySelector("b"), was = keep(); words.textContent = "Writing…";
+  try {
+    const r = await api("/api/caption", {media: C.media.map(m => m.ref), notes: $("c-caption").value});
+    $("c-caption").value = r.caption; $("c-tags").value = r.hashtags.map(t => "#" + t.replace(/^#/, "")).join(" ");
+    for (const p in P) $("own-" + p).value = r.captions[p] || "";
+    $("c-own").open = Object.keys(r.captions).length > 0;
+    if (r.ending.question) $("c-endq").value = r.ending.question; if (r.ending.follow) $("c-endf").value = r.ending.follow;
+    $("c-title").value = r.title; if (!$("c-headline").value) $("c-headline").value = r.headline; soon();
+    if (was.text[0].trim()) toast("Written from your notes", false, () => { restore(was); drawCompose(); });
+  } finally { words.textContent = "Write it for me"; }
 });
 
-/* your own video */
-async function loadInbox(pick) {
-  const files = await api("/api/inbox");
-  $("#own-inbox").innerHTML = `<option value="">Choose a video…</option>` + files.map(f => `<option ${f.name === pick ? "selected" : ""}>${esc(f.name)}</option>`).join("");
+/* ── uploads ── */
+function upload(file, say) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name)); x.setRequestHeader("X-Clipper", "1");
+    x.upload.onprogress = e => say(`Adding ${file.name}: ${Math.round(e.loaded / e.total * 100)}%`);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? res(j) : rej(new Error(j.error || "Upload failed")); };
+    x.onerror = () => rej(new Error("Upload failed: is Blackframe still running?")); x.send(file);
+  });
 }
-$("#own-file").onchange = () => {
-  const file = $("#own-file").files[0]; if (!file) return;
-  const bar = $("#own-progress"); bar.hidden = false; bar.value = 0;
-  const x = new XMLHttpRequest();
-  x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
-  x.setRequestHeader("X-Clipper", "1");
-  x.upload.onprogress = ev => { if (ev.lengthComputable) bar.value = 100 * ev.loaded / ev.total; };
-  x.onload = async () => { bar.hidden = true; const j = JSON.parse(x.responseText || "{}"); if (x.status >= 400) return toast(j.error || "Upload failed", true); toast(`Uploaded ${j.name}`); await loadInbox(j.name); };
-  x.onerror = () => { bar.hidden = true; toast("Upload failed", true); };
-  x.send(file);
-};
-$("#f-own").onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); startJob({kind:"original", file:f.get("file"), headline:f.get("headline"), notes:f.get("notes")}, "Your video"); };
+async function uploadAll(files, box, each) {
+  const before = box.dataset.idle || ""; box.hidden = false;
+  for (const f of files) { try { each(await upload(f, t => box.textContent = t)); } catch (e) { toast(`${f.name}: ${e.message}`, true); } }
+  box.textContent = before; box.hidden = !before;
+}
+const addMedia = m => { C.media.push(m); drawCompose(); };
+$("c-browse").onclick = () => $("c-file").click();
+$("c-file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await uploadAll(f, $("c-up"), addMedia); };
+document.addEventListener("paste", e => {                 // a copied picture or file goes straight in
+  if (e.clipboardData.files.length && ["create", "library"].includes(tab)) { e.preventDefault(); const f = [...e.clipboardData.files]; tab === "library" ? uploadAll(f, $("l-up"), library) : uploadAll(f, $("c-up"), addMedia); }
+});
+["dragover", "dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => {
+  e.preventDefault(); $("c-drop").classList.toggle("over", ev === "dragover");
+  if (ev === "drop" && e.dataTransfer.files.length) {
+    if (tab === "library") uploadAll([...e.dataTransfer.files], $("l-up"), library);
+    else { if (tab !== "create") go("create"); uploadAll([...e.dataTransfer.files], $("c-up"), addMedia); }
+  }
+}));
+// Opens the library and hands over what was picked. `one`: a single file, picked with one click.
+function pick(btn, one, done) { return run(btn, async () => {
+  const items = await api("/api/library"), sel = [];
+  $("pick-ok").hidden = one;
+  $("pick-list").replaceChildren(...(items.length ? items.map(m => {
+    const b = el("button", {className: "choose", "aria-pressed": "false", title: m.name, on: {click: () => {
+      if (one) { $("pick").close(); return run(null, () => done([m])); }
+      const i = sel.indexOf(m); i < 0 ? sel.push(m) : sel.splice(i, 1); b.setAttribute("aria-pressed", String(i < 0)); }}}, shot(m), el("span", {className: "small"}, m.name));
+    return b;
+  }) : [el("p", {className: "note"}, "Your library is empty.")]));
+  $("pick-ok").onclick = () => { $("pick").close(); run(null, () => done(sel)); };
+  $("pick").showModal();
+}); }
+$("c-library").onclick = e => pick(e.currentTarget, false, sel => { C.media.push(...sel); drawCompose(); });
+$("pick-no").onclick = () => $("pick").close();
 
-/* tools + jobs */
-function renderJobs(list) {
-  $("#jobs").innerHTML = list.length ? list.map(j => `<div class="card" style="margin-bottom:12px"><h3>${esc(j.title)} <span class="tag ${j.status === "failed" ? "rec" : j.status === "done" ? "" : "gta"}">${j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</span></h3><pre class="log">${esc(j.lines.join("\n"))}</pre></div>`).join("") : `<div class="empty">No jobs yet.</div>`;
-  const h = list.find(j => j.kind === "health" && j.result);
-  if (h) $("#checks").innerHTML = h.result.map(r => `<li><span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓" : "✕"}</span> <b>${esc(r.name)}</b> ${esc(r.detail)}${!r.ok && r.fix ? `<br><span class="why">${esc(r.fix)}</span>` : ""}</li>`).join("");
+/* ── drafts ── */
+const btn = (text, fn, cls = "small") => el("button", {className: "btn " + cls, on: {click: e => run(e.currentTarget, fn)}}, text);
+const icon = (name, label, fn) => el("button", {className: "btn ico quiet", title: label, "aria-label": label, on: {click: e => run(e.currentTarget, fn)}}, ic(name));
+async function act(p, a, done, again, undo) {
+  await api(`/api/posts/${p.id}/${a}`, {});
+  toast(done, false, undo && (async () => { await api(`/api/posts/${p.id}/${undo}`, {}); await state(); await again(); })); await state(); await again();
 }
-async function loadJobs() { renderJobs(await api("/api/jobs")); }
-async function startJob(body, label) { try { await api("/api/jobs", body); toast(`${label} started`); loadJobs(); } catch (e) { toast(e.message, true); } }
-$("#f-analyze").onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); startJob({kind:"analyze", ...Object.fromEntries(f)}, "Finding clips"); };
-$("#j-test").onclick = () => startJob({kind:"test_post"}, "Test post");
-$("#j-health").onclick = () => startJob({kind:"health"}, "Checks");
-$("#j-self").onclick = () => startJob({kind:"selftest", live:$("#j-live").checked}, "Test suite");
+const labels = p => [p.options.ai && "AI", p.options.paid && "Paid", p.options.story && "Story"].filter(Boolean).map(t => el("span", {className: "tag"}, t));
+let picked = new Set();
+function draftBar(list) {
+  const can = list.filter(p => p.status !== "test_pending"), on = can.filter(p => picked.has(p.id)); picked = new Set(on.map(p => p.id));
+  const all = (a, done, undo) => async () => {
+    const ok = [], bad = []; for (const p of on) { try { await api(`/api/posts/${p.id}/${a}`, {}); ok.push(p); } catch (e) { bad.push(`${p.title}: ${e.message}`); } }
+    picked.clear(); await state(); await drafts();
+    bad.length ? toast(bad[0] + (bad.length > 1 ? ` (and ${bad.length - 1} more)` : ""), true) : toast(`${ok.length} ${done}`, false, async () => { for (const p of ok) await api(`/api/posts/${p.id}/${undo}`, {}); await state(); await drafts(); });
+  };
+  $("d-bar").replaceChildren(...(on.length ? [el("span", {className: "small"}, `${on.length} selected`), btn("Clear", () => { picked.clear(); drawDrafts(list); }, "small quiet"), btn("Delete", all("delete", "moved to the bin", "draft")), btn(`Queue ${on.length}`, all("approve", "added to the queue", "draft"), "small go")]
+    : can.length > 1 ? [btn("Select all", () => { picked = new Set(can.map(p => p.id)); drawDrafts(list); })] : []));
+}
+function drawDrafts(list) { draftBar(list); $("d-list").replaceChildren(...(list.length ? list.map(p => draftCard(p, list)) : [empty("No drafts waiting.", "Make an AI video", "studio")])); }
+function draftCard(p, list) {
+  const test = p.status === "test_pending", on = picked.has(p.id);
+  return el("article", {className: "post" + (on ? " on" : "")},
+    test ? null : el("label", {className: "tick"}, el("input", {type: "checkbox", checked: on, "aria-label": `Select ${p.title}`, on: {change: e => { e.target.checked ? picked.add(p.id) : picked.delete(p.id); e.target.closest(".post").classList.toggle("on", e.target.checked); draftBar(list); }}})),
+    thumb(p, true), el("div", {className: "in"},
+    el("h3", {}, p.hook || p.caption || p.title), p.hook && p.caption ? el("p", {className: "small"}, p.caption) : null,
+    el("div", {className: "bar", style: "margin:0;padding:2px 0 0"}, logos(p.platforms), p.media.length > 1 ? el("span", {className: "small"}, `${p.media.length} files`) : null, labels(p)),
+    p.kind === "cut" && p.score ? el("p", {className: "small"}, `Score ${Math.round(p.score)}. ${p.reason}`) : p.reason && !test ? el("p", {className: "err"}, p.reason) : null,
+    p.error ? el("p", {className: "err"}, `Failed: ${p.error}`) : null,
+    el("div", {className: "bar"}, test ? btn("Approve test", () => act(p, "approve", "Test approved", drafts), "small go")
+      : [btn("Queue", () => act(p, "approve", "Added to the queue", drafts, "draft"), "small go"), btn("Edit", () => edit(p))],
+      icon("trash-2", "Delete", () => act(p, "delete", "Moved to the bin", drafts, test ? null : "draft")))));
+}
+const empty = (text, b, t) => el("div", {className: "empty", style: "grid-column:1/-1"}, el("div", {}, text), b ? el("button", {className: "btn", "data-tab": t}, b) : null);
+async function drafts() {
+  const [list, bin] = await Promise.all([api("/api/posts?status=pending_review,test_pending,failed"), api("/api/posts?status=rejected,expired&limit=20")]);
+  drawDrafts(list);
+  $("d-more").replaceChildren(...(bin.length ? [el("details", {style: "margin-top:28px"}, el("summary", {}, `Bin (${bin.length})`),
+    bin.map(p => row(p, [btn("Put back", () => act(p, "draft", "Back in Drafts", drafts))])))] : []));
+}
+function row(p, actions, extra) {
+  return el("div", {className: "row"}, thumb(p), el("div", {}, el("h3", {}, p.hook || p.caption.split("\n")[0] || p.title), logos(p.platforms), extra), el("div", {className: "bar"}, actions));
+}
 
-/* settings */
-function fillSettings() {
-  if (!S) return;
-  const st = S.settings, f = $("#f-settings");
-  Object.entries(st).forEach(([k, v]) => { const el = f.elements[k]; if (!el) return; el.type === "checkbox" ? el.checked = !!v : el.value = v ?? ""; });
-  $("#st-toggles").innerHTML = Object.entries(st["streamers.enabled"]).map(([n, on]) => `<label class="switch" style="margin:8px 0"><input type="checkbox" data-name="${esc(n)}" ${on ? "checked" : ""}> ${esc(n)}</label>`).join("");
-  $("#analyze-streamer").innerHTML = Object.keys(st["streamers.enabled"]).map(n => `<option>${esc(n)}</option>`).join("");
+/* ── schedule ── */
+let planSeen = "";
+async function schedule(quiet) {
+  const plan = await api("/api/plan"), start = new Date(), now = JSON.stringify([plan, start.getDate()]);
+  if (quiet === true && now === planSeen) return; planSeen = now; start.setHours(0, 0, 0, 0);
+  const taken = new Set(plan.items.filter(i => i.queued).map(i => Math.round(i.at)));
+  $("s-week").replaceChildren(...[...Array(7)].map((_, i) => {
+    const a = new Date(start); a.setDate(a.getDate() + i); const b = new Date(a); b.setDate(b.getDate() + 1);
+    const inside = t => t && t * 1000 >= a && t * 1000 < b;
+    const evs = [...plan.items.filter(p => inside(p.at)).map(p => ({at: p.at, p})), ...plan.slots.filter(t => inside(t) && !taken.has(Math.round(t))).map(at => ({at}))].sort((x, y) => x.at - y.at);
+    return el("div", {className: "day" + (i ? "" : " today")}, el("b", {}, i ? day(a / 1000) : "Today"),
+      evs.map(e => e.p ? el("button", {className: "ev", title: e.p.title, on: {click: () => edit(e.p)}}, el("time", {}, hm(e.at)), el("span", {}, e.p.title)) : el("button", {className: "free", title: "Make a post for this time", on: {click: () => { if (C.id) reset(); document.querySelector("[name=when][value=at]").checked = true; $("c-at").value = local(e.at); go("create"); }}}, ic("plus"), hm(e.at))));
+  }));
+  $("s-list").replaceChildren(...(plan.items.length ? plan.items.map(p => row(p, p.status === "posting" ? [el("span", {className: "tag"}, "Posting…")]
+    : [btn("Post now", async () => { if (await sure("Post this now?", `It goes out on ${names(p.platforms)} straight away.`, "Post now")) await act(p, "now", "Posting now", schedule); }),
+       btn("Edit", () => edit(p)), btn("Back to drafts", () => act(p, "draft", "Moved to Drafts", schedule), "small quiet")],
+    el("p", {className: "small"}, (p.at ? when(p.at) : "When a slot frees up") + (p.queued ? " (queue)" : "")))) : [empty("Nothing scheduled.", "Make an AI video", "studio")]));
 }
-$("#f-settings").onsubmit = async e => {
-  e.preventDefault();
-  const body = {}; [...e.target.elements].forEach(el => { if (!el.name) return; body[el.name] = el.type === "checkbox" ? el.checked : el.value; });
-  body["streamers.enabled"] = Object.fromEntries($$("#st-toggles input").map(i => [i.dataset.name, i.checked]));
-  try { await api("/api/settings", body); toast("Settings saved"); await loadState(); fillSettings(); } catch (err) { toast(err.message, true); }
-};
 
-/* loop */
-async function refresh(soft) {
-  await loadState();
-  try {
-    if (tab === "review") await loadReview(soft);
-    if (tab === "live") renderLive();
-    if (tab === "posted") await loadPosted();
-    if (tab === "tools") { if (!soft) { fillSettings(); loadInbox($("#own-inbox").value); } await loadJobs(); }
-    const typing = document.activeElement && document.activeElement.closest("#tab-money input, #tab-money textarea");
-    if (tab === "money" && !(soft && (!$("#f-camp").hidden || typing))) await loadMoney();
-    if (tab === "settings" && !soft) fillSettings();
-    if (tab === "logs") { const l = await api("/api/logs?n=300"); const p = $("#logs"); const end = p.scrollTop + p.clientHeight >= p.scrollHeight - 20; p.textContent = l.join("\n") || "No log yet."; if (end) p.scrollTop = p.scrollHeight; }
-  } catch (e) { /* shown in footer */ }
+/* ── posted ── */
+async function posted() {
+  const list = await api(`/api/posts?status=posted&limit=100&old=${$("p-old").checked ? 1 : 0}`);
+  $("p-list").replaceChildren(...(list.length ? list.map(p => {
+    const best = {}; for (const x of p.posts) if (!best[x.platform] || x.ok) best[x.platform] = x;
+    const failed = Object.values(best).filter(x => !x.ok);
+    return row(p, [btn("Use again", () => edit(p, true)), failed.length ? btn("Retry failed", async () => { const r = await api(`/api/posts/${p.id}/again`, {}); toast(r.platforms.length ? `Trying ${names(r.platforms)} again` : "Nothing left to retry"); }) : null],
+      el("div", {}, el("p", {className: "small"}, p.posted_at ? when(p.posted_at) : ""),
+        el("p", {className: "small"}, Object.values(best).flatMap((x, i) => [i ? " · " : "", x.ok ? (safe(x.url) ? el("a", {href: x.url, target: "_blank", rel: "noopener"}, P[x.platform]) : P[x.platform] || x.platform) : el("span", {className: "err"}, `${P[x.platform]} failed`), x.ok && x.views != null ? ` ${num(x.views)} views` : ""])),
+        failed.length ? el("p", {className: "err"}, failed[0].error || "") : null));
+  }) : [empty($("p-old").checked ? "Nothing from before the hub." : "Nothing posted yet.")]));
 }
-refresh().then(fillSettings);
-setInterval(() => refresh(true), 5000);
+$("p-old").onchange = posted;
+
+/* ── library ── */
+let files = [];
+async function library() { files = await api("/api/library"); drawFiles(); }
+function drawFiles() {
+  const q = $("l-find").value.trim().toLowerCase(), items = files.filter(m => m.name.toLowerCase().includes(q));
+  $("l-find").hidden = files.length < 8 && !q;
+  $("l-list").replaceChildren(...(items.length ? items.map(m => el("article", {className: "post"}, shot(m, true), el("div", {className: "in"},
+    el("h3", {title: m.name}, m.name), el("p", {className: "small"}, `${m.mb} MB, ${day(m.at)}`),
+    el("div", {className: "bar"}, btn("Create post", () => { reset(); C.media = [m]; go("create"); }, "small go"),
+      m.kind === "video" ? icon("scissors", "Cut into clips", () => { $("cut-ai").checked = !!S.settings["posting.label_ai"]; $("cut-ok").onclick = e => run(e.currentTarget, async () => { await api("/api/jobs", {kind: "cut", media: m.ref, notes: $("cut-notes").value, layout: $("cut-layout").value, ai: $("cut-ai").checked}); $("cut").close(); toast("Looking for clips. They land in Drafts."); go("tools"); }); $("cut").showModal(); }) : null,
+      icon("trash-2", "Delete", async () => { if (await sure("Delete this file?", `${m.name} is removed from your Mac. This can't be undone.`, "Delete")) { await api("/api/library/delete", {ref: m.ref}); toast("Deleted"); await library(); } }))))) : [empty(q ? "No file has that name." : "Your library is empty. Drop in your first photo or video.")]));
+}
+$("l-find").oninput = drawFiles;
+$("cut-no").onclick = () => $("cut").close();
+$("l-browse").onclick = () => $("l-file").click();
+$("l-file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await uploadAll(f, $("l-up"), library); };
+$("l-open").onclick = e => run(e.currentTarget, () => api("/api/library/open", {}));
+$("l-form").onsubmit = e => { e.preventDefault(); return run($("l-import"), async () => { await api("/api/jobs", {kind: "import", url: $("l-url").value}); $("l-url").value = ""; toast("Importing. It shows up here when it's done."); await state(); watch("import"); }); };
+
+/* ── results ── */
+async function results() {
+  const r = await api("/api/results"), kids = [];
+  $("r-bar").replaceChildren(el("p", {className: "small"}, r.refreshed_at ? `Numbers from ${when(r.refreshed_at)}` : "No numbers yet"),
+    btn("Refresh", async () => { await api("/api/results/refresh", {}); toast("Refreshing. This takes about a minute."); }));
+  kids.push(el("h2", {style: "margin-top:0"}, "Best posts, last 30 days"));
+  kids.push(r.top.length ? el("div", {className: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Post"), el("th", {}, "By platform"), el("th", {className: "num"}, "Views"))),
+    el("tbody", {}, r.top.map(t => el("tr", {}, el("td", {}, t.hook || t.yt_title || t.caption), el("td", {}, (t.split || "").split(",").map(s => s.split(":")).map(([p, v]) => `${P[p] || p} ${num(v)}`).join(", ")), el("td", {className: "num"}, num(t.views)))))))
+    : el("p", {className: "note"}, "Views appear here once your first posts have been out for a few hours."));
+  kids.push(el("h2", {}, "Best times to post"), el("p", {className: "note"}, r.hours.length ? r.hours.map(h => `${String(h.hour).padStart(2, "0")}:00 averages ${num(h.avg)} views (${h.posts} posts)`).join(". ") + "." : "Shows once there are enough posts to compare."));
+  kids.push(el("h2", {}, "Getting paid by the platforms"), el("div", {className: "two"}, r.platforms.map(programme)));
+  $("r-body").replaceChildren(...kids);
+}
+function programme(p) {
+  const bar = (label, have, need) => need ? el("div", {}, el("div", {className: "bar", style: "justify-content:space-between"}, el("span", {}, label[0].toUpperCase() + label.slice(1)), el("span", {className: "small"}, `${num(have)} of ${num(need)}`)), el("div", {className: "meter"}, el("i", {style: `width:${Math.min(100, (have || 0) / need * 100)}%`}))) : null;
+  const inp = el("input", {type: "number", min: 0, value: p.followers_now ?? "", placeholder: `Your ${p.followers_label} today`, "aria-label": `${P[p.platform]} ${p.followers_label}`});
+  return el("div", {className: "card"}, el("h2", {className: "bar"}, ic(p.platform), P[p.platform] + (p.programme ? `: ${p.programme}` : "")), bar(p.followers_label, p.followers_now, p.followers),
+    bar(p.views_label, p.views_now, p.views), p.note ? el("p", {className: "small"}, p.note) : null, p.error ? el("p", {className: "err"}, p.error) : null,
+    p.followers_source === "auto" || !p.programme ? null : el("div", {className: "bar", style: "flex-wrap:nowrap"}, inp, btn("Save", async () => { await api("/api/results/followers", {[p.platform]: inp.value}); await results(); }, "")));
+}
+
+/* ── tools ── */
+document.querySelectorAll("[data-job]").forEach(b => b.onclick = () => run(b, async () => { await api("/api/jobs", {kind: b.dataset.job}); await tools(); }));
+let toolsSeen = "";
+async function tools(quiet) {
+  const [jobs, logs] = await Promise.all([api("/api/jobs"), api("/api/logs?n=150")]), now = JSON.stringify([jobs, logs]);
+  if (quiet === true && now === toolsSeen) return; toolsSeen = now;
+  const open = new Set([...document.querySelectorAll("#t-jobs details[open]")].map(d => d.dataset.id));
+  $("t-jobs").replaceChildren(...(jobs.length ? jobs.map((j, i) => {
+    const d = el("details", {className: "card", open: open.size ? open.has(String(j.id)) : i === 0 || j.status === "running"}, el("summary", {}, `${j.title}: ${{running: "running", done: "finished", failed: "failed"}[j.status]}`),
+      Array.isArray(j.result) ? el("table", {}, el("tbody", {}, j.result.map(r => el("tr", {}, el("td", {}, r.name), el("td", {className: r.ok ? "" : "err"}, r.ok ? "OK" : "Problem"), el("td", {}, r.detail + (r.ok || !r.fix ? "" : ` ${r.fix}`)))))) : el("pre", {className: "log"}, j.lines.join("\n") || "Starting…"));
+    d.dataset.id = j.id; return d;
+  }) : [el("p", {className: "note"}, "Nothing has run since Blackframe started.")]));
+  const pre = $("t-log"), end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  pre.textContent = (logs.lines || logs).join("\n"); if (end) pre.scrollTop = pre.scrollHeight;
+}
+
+/* ── settings ── */
+const SET = [
+  ["Posting", [["posting.slots", "Queue posting times", "Queued posts go out one at a time at these times.", "text"], ["posting.default_hashtags", "Default hashtags", "Added after each post's own hashtags.", "text"], ["posting.label_ai", "Start new posts with \"Made with AI\" ticked", "", "check"],
+    ["posting.mode", "Clips cut from long videos", "", {review: "Wait in Drafts for me", auto: "Join the queue on their own"}]]],
+  ["Writing", [["brand.about", "About Blackframe", "What you post about, who it's for and how it should sound. Claude reads this every time.", "area"], ["analysis.llm.enabled", "Let Claude write captions and find clips", "", "check"],
+    ["analysis.llm.daily_budget_usd", "Daily AI budget (US$)", "", "number"], ["analysis.llm.min_score", "Lowest score for a clip", "Out of 100. Lower gives you more clips.", "number"]]],
+  ["Daily limits per account", [["posting.platform_daily_limits.tiktok", "TikTok", "", "number"], ["posting.platform_daily_limits.instagram", "Instagram", "", "number"], ["posting.youtube_max_uploads_per_day", "YouTube", "", "number"], ["posting.platform_daily_limits.x", "X", "", "number"]]],
+  ["Video", [["render.watermark", "Watermark", "Added when Blackframe reformats a video. Empty means none.", "text"], ["posting.x_max_seconds", "Longest video on X (seconds)", "140 without X Premium.", "number"]]],
+];
+async function settings() {
+  await state();
+  const cards = SET.map(([title, rows]) => {
+        const body = rows.map(([k, label, help, type]) => {
+      let v = S.settings[k]; if (Array.isArray(v)) v = v.join(", ");
+      const i = type === "area" ? el("textarea", {rows: 5, value: v ?? ""}) : type === "check" ? el("input", {type: "checkbox", checked: !!v})
+        : typeof type === "object" ? el("select", {}, Object.entries(type).map(([o, t]) => el("option", {value: o, selected: o === v}, t))) : el("input", {type, step: "any", value: v ?? ""});
+      let was = type === "check" ? i.checked : i.value;
+      i.addEventListener("change", () => run(null, async () => {
+        const now = type === "check" ? i.checked : i.value;
+        try { S.settings = await api("/api/settings", {[k]: now}); was = now; toast("Saved"); } catch (e) { type === "check" ? i.checked = was : i.value = was; throw e; }
+      }));
+      return type === "check" ? el("label", {className: "c"}, i, el("span", {}, label)) : el("label", {className: "f"}, label, help ? el("small", {}, help) : null, i);
+    });
+    return el("div", {className: "card sw"}, el("h2", {}, title), body);
+  });
+  const key = (name, label, help) => { const i = el("input", {type: "password", autocomplete: "off", placeholder: "Paste a new key"});
+    return [el("label", {className: "f"}, label, el("small", {}, help), i), el("div", {}, btn("Save key", async () => { try { await api("/api/keys", {name, value: i.value}); toast("Key saved and working"); } finally { i.value = ""; await state(); } }))]; };
+  cards.unshift(el("div", {className: "card"}, el("h2", {}, "Accounts"), S.account_error ? el("p", {className: "err"}, S.account_error) : null,
+    Object.keys(P).map(p => { const a = S.accounts.filter(a => a.platform === p); return el("div", {className: "bar", style: "justify-content:space-between"}, el("span", {className: "bar"}, ic(p), el("b", {style: "font-weight:560"}, P[p]), el("span", {className: "small"}, a.map(x => x.username).join(", ") || "Not connected")),
+      btn(a.length ? "Reconnect" : "Connect", async () => { const w = open("", "_blank"); try { const u = safe((await api("/api/connect", {platform: p})).url); if (!u) throw new Error("No sign-in link came back"); w ? w.location = u : location.href = u; } catch (e) { if (w) w.close(); throw e; } })); })),
+    el("div", {className: "card"}, el("h2", {}, "Keys"), key("POST_FOR_ME_API_KEY", "Post for Me", "Sends your posts to every platform."), key("ANTHROPIC_API_KEY", "Anthropic", `Writes captions and finds clips. Spent today: $${S.ai_spent.toFixed(2)}.`)));
+  $("set-body").replaceChildren(...cards);
+}
+
+/* ── keep fresh ── */
+setInterval(async () => {
+  if (document.hidden) return;
+  await state();
+  const busy = document.querySelector("dialog[open]") || [...document.querySelectorAll("video")].some(v => !v.paused);
+  if (!busy && tab === "studio" && V) freshen().catch(() => {});
+  if (!busy && ["schedule", "tools"].includes(tab)) load[tab](true).catch(() => {});
+}, 5000);
+/* ── search and shortcuts ── */
+let found = [], at = 0;
+async function openSearch() {
+  if (document.querySelector("dialog[open]")) return;
+  const page = [["studio", "clapperboard", "AI video"], ["create", "square-pen", "New post"], ["drafts", "inbox", "Drafts"], ["schedule", "calendar-days", "Schedule"], ["posted", "circle-check", "Posted"], ["library", "images", "Library"], ["results", "chart-column", "Results"], ["tools", "wrench", "Tools"], ["settings", "settings", "Settings"]]
+    .map(([t, i, name]) => ({icon: i, name, kind: "Page", go: () => go(t)}));
+  found = page; $("cmd-in").value = ""; at = 0; drawFound(); $("cmd").showModal();
+  const get = p => api(p).catch(() => []);
+  const [posts, videos, lib, done] = await Promise.all([get("/api/posts?status=pending_review,approved,failed&limit=200"), get("/api/studio"), get("/api/library"), get("/api/posts?status=posted&limit=100")]);
+  found = [...page, ...videos.map(p => ({icon: "clapperboard", name: p.title || "Untitled", kind: "AI video", go: async () => { await flush(); await go("studio"); open1(p); }})),
+    ...posts.map(p => ({icon: "pencil", name: p.title, kind: p.status === "approved" ? "Scheduled" : "Draft", go: () => edit(p)})),
+    ...done.map(p => ({icon: "copy", name: p.title, kind: "Posted, use again", go: () => edit(p, true)})),
+    ...lib.map(m => ({icon: "images", name: m.name, kind: "Library, new post", go: () => { reset(); C.media = [m]; go("create"); }}))];
+  drawFound();
+}
+const hits = () => { const q = $("cmd-in").value.trim().toLowerCase().split(/\s+/); return found.filter(f => q.every(w => (f.name + " " + f.kind).toLowerCase().includes(w))).slice(0, 40); };
+function drawFound() {
+  const list = hits(); at = Math.max(0, Math.min(at, list.length - 1));
+  $("cmd-list").replaceChildren(...(list.length ? list.map((f, i) => el("button", {role: "option", "aria-selected": String(i === at), tabIndex: -1, on: {click: () => take(f)}}, ic(f.icon), el("span", {}, f.name), el("small", {}, f.kind))) : [el("p", {className: "small", style: "padding:12px"}, "Nothing matches.")]));
+  const on = $("cmd-list").children[at]; if (on) on.scrollIntoView({block: "nearest"});
+}
+function take(f) { $("cmd").close(); if (f) run(null, f.go); }
+$("find").onclick = openSearch;
+$("cmd-in").oninput = () => { at = 0; drawFound(); };
+$("cmd-in").onkeydown = e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at += e.key === "ArrowDown" ? 1 : -1; drawFound(); } else if (e.key === "Enter") { e.preventDefault(); take(hits()[at]); } };
+$("cmd").onclick = e => { if (e.target === $("cmd")) $("cmd").close(); };
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !document.querySelector("dialog[open]")) { if (tab === "create") $("c-go").click(); else if (tab === "studio" && !V) $("v-plan").click(); }
+});
+state().then(async () => { reset(); await bring(); go(location.hash.slice(1) || "studio"); });
 </script>
 </body>
 </html>

@@ -17,14 +17,14 @@ from .config import Config
 
 log = logging.getLogger("notify")
 API = "https://discord.com/api/v10"
-COLORS = {"twitch": 0x9146FF, "kick": 0x53FC18, "youtube": 0xFF0000, "ok": 0x2ECC71, "bad": 0xE74C3C}
+COLORS = {"ok": 0x2ECC71, "bad": 0xE74C3C}
 APPROVE, REJECT = "✅", "❌"
 
 
 class DiscordBot:
     def __init__(self, token: str):
         self.token = token
-        self.h = {"Authorization": f"Bot {token}", "User-Agent": "DiscordBot (gta6-clipper, 2.0)"}
+        self.h = {"Authorization": f"Bot {token}", "User-Agent": "DiscordBot (blackframe, 3.0)"}
         self._me = None
 
     def req(self, method, path, *, json_body=None, file: Path | None = None, payload=None, params=None):
@@ -72,9 +72,8 @@ class Notifier:
     def __init__(self, cfg: Config):
         d = cfg["discord"]
         self.bot = DiscordBot(cfg.env("DISCORD_BOT_TOKEN"))
-        self.ch_live, self.ch_clips, self.ch_posted = d["live_alerts_channel"], d["clips_channel"], d["posted_channel"]
+        self.ch_alerts, self.ch_clips, self.ch_posted = d["alerts_channel"], d["clips_channel"], d["posted_channel"]
         self.approvers = {str(x) for x in d.get("approver_user_ids") or []}
-        self.ping = d.get("ping_on_live", "@here")
         self.tg_token, self.tg_chat = cfg.env("TELEGRAM_BOT_TOKEN"), cfg.env("TELEGRAM_CHAT_ID")
         self._down_until, self._backoff = 0.0, 0.0    # Discord unreachable: wait before trying again
 
@@ -118,34 +117,12 @@ class Notifier:
                 log.warning("telegram failed: %s", e)
 
     # ── events ──
-    def went_live(self, streamer, info, is_target_game: bool):
-        tag = "🎮 **GTA 6**: recording + clipping now" if is_target_game else f"Playing: {info.category or 'n/a'}"
-        self._send(self.ch_live, self.ping, {
-            "title": f"🔴 {streamer} is LIVE on {info.platform.title()}", "url": info.url,
-            "description": f"**{info.title}**\n{tag}", "color": COLORS.get(info.platform, 0),
-            "fields": [{"name": "Viewers", "value": f"{info.viewers:,}", "inline": True}],
-            "image": {"url": info.thumbnail} if info.thumbnail else None})
-        self._telegram(f"🔴 {streamer} is LIVE on {info.platform}: {info.title}\n{info.url}")
-
-    def switched_game(self, streamer, info):
-        self._send(self.ch_live, self.ping, {"title": f"🚨 {streamer} just started GTA 6", "url": info.url,
-                                             "description": "Recorder + clipper engaged.", "color": 0xF1C40F})
-        self._telegram(f"🚨 {streamer} just started GTA 6 → {info.url}")
-
-    def went_offline(self, streamer, clips_made: int):
-        self._send(self.ch_live, "", {"title": f"⚫ {streamer} ended stream",
-                                      "description": f"{clips_made} clips produced this session.", "color": 0x95A5A6})
-
     def clip_ready(self, clip: dict, preview: Path, needs_review: bool) -> str | None:
-        desc = (f"**Hook:** {clip['hook']}\n**Score:** {clip['score']:.0f}/100\n"
+        desc = (f"**Headline:** {clip['hook'] or '(none)'}\n**Score:** {clip['score']:.0f}/100\n"
                 f"**Why:** {clip.get('reason', '')}\n**Caption:** {clip['caption']}")
-        if clip.get("campaign_hint"):
-            desc += (f"\n💰 **Campaign:** {clip['campaign_hint']}. Approve it when you can submit the link "
-                     f"within 30 minutes of it going live.")
-        footer = f"React {APPROVE} to post · {REJECT} to bin" if needs_review else "Auto-posting"
-        msg = self._send(self.ch_clips, "", {"title": f"🎬 Clip #{clip['id']}: {clip['streamer']}",
-                                             "description": desc[:4000], "color": COLORS["ok"],
-                                             "footer": {"text": footer}}, preview)
+        footer = f"React {APPROVE} to add it to the queue · {REJECT} to bin" if needs_review else "Added to the queue"
+        msg = self._send(self.ch_clips, "", {"title": f"🎬 Draft #{clip['id']}", "description": desc[:4000],
+                                             "color": COLORS["ok"], "footer": {"text": footer}}, preview)
         if msg and needs_review:
             try:
                 self.bot.react(self.ch_clips, msg["id"], APPROVE)
@@ -175,33 +152,11 @@ class Notifier:
     def ack(self, msg_id: str, text: str):
         self._send(self.ch_clips, text)
 
-    def posted_links(self, clip: dict, links: list[tuple[str, str, bool, str]], campaign: dict | None = None):
+    def posted_links(self, title: str, cid: int, links: list[tuple[str, str, bool, str]]):
         lines = [f"{'✅' if ok else '❌'} **{p}**: {url or err}" for p, url, ok, err in links]
-        if campaign:
-            lines.append(f"💰 Posted for **{campaign['name']}**. Mark each link submitted in the dashboard's "
-                         f"Money tab.")
-        self._send(self.ch_posted, "", {"title": f"📤 Clip #{clip['id']} posted: {clip['streamer']}",
-                                        "description": "\n".join(lines)[:4000],
+        self._send(self.ch_posted, "", {"title": f"📤 #{cid} {title}"[:250], "description": "\n".join(lines)[:4000],
                                         "color": COLORS["ok"] if all(l[2] for l in links) else COLORS["bad"]})
-        self._telegram(f"📤 Clip #{clip['id']} ({clip['streamer']}) posted:\n" +
-                       "\n".join(f"{p}: {u or e}" for p, u, ok, e in links))
-
-    def campaign_submit(self, clip: dict, campaign: dict, platform: str, url: str, deadline: float):
-        """Ping the approver: campaign links only count if submitted within 30 minutes of posting."""
-        who = " ".join(f"<@{u}>" for u in sorted(self.approvers))
-        tiktok_note = ("\nTikTok only gives the profile link: open it and copy the newest video's link."
-                       if platform == "tiktok" and "/video/" not in url else "")
-        by = time.strftime("%H:%M", time.localtime(deadline))
-        self._send(self.ch_posted, who, {
-            "title": f"💰 Submit now: {campaign['name']} ({platform})",
-            "url": campaign.get("url") or None,
-            "description": (f"Clip #{clip['id']} ({clip['streamer']}) is live: {url}\n"
-                            f"Submit this link to {'each campaign' if len(campaign.get('links', [])) > 1 else 'the campaign'}"
-                            f" **by {by}** (30 minutes from posting).{tiktok_note}"
-                            + "".join(f"\n[Open {n}]({u})" for n, u in campaign.get("links", [(campaign['name'],
-                                                                                              campaign.get('url'))]) if u)),
-            "color": 0xF1C40F})
-        self._telegram(f"💰 Submit {url} to {campaign['name']} by {by}")
+        self._telegram(f"📤 #{cid} {title}\n" + "\n".join(f"{p}: {u or e}" for p, u, ok, e in links))
 
     def eligible(self, row: dict):
         """A platform's payout programme is now within reach: say so once."""
@@ -212,4 +167,4 @@ class Notifier:
             "color": COLORS["ok"]})
 
     def error(self, text):
-        self._send(self.ch_live, "", {"title": "⚠️ Clipper error", "description": text[:4000], "color": COLORS["bad"]})
+        self._send(self.ch_alerts, "", {"title": "⚠️ Blackframe", "description": text[:4000], "color": COLORS["bad"]})

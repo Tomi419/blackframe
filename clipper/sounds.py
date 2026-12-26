@@ -3,7 +3,7 @@
 macOS ships a ~300-class sound classifier (SoundAnalysis framework, runs on the Neural Engine).
 We run it over each 10-minute chunk and turn it into two curves (0..1 per 0.5 s bin):
   reaction: laughter, giggling, screaming, shouting, cheering, gasps
-  action:   gunfire, explosions, sirens, crashes (GTA chaos)
+  action:   gunfire, explosions, sirens, crashes
 On non-Macs, or if pyobjc isn't installed, both curves are zeros and nothing else changes.
 """
 from __future__ import annotations

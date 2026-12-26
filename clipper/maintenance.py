@@ -1,9 +1,9 @@
-"""Keeps the Mac healthy for 24/7 clipping.
+"""Keeps the Mac healthy while Blackframe runs 24/7.
 
 Hourly: samples the Mac's health (disk, memory pressure, swap, CPU load, power, thermal throttling, uptime,
-sleep settings, the clipper's own memory) into data/health.jsonl.
-Daily: deletes the clipper's own leftovers (orphaned recordings, scratch files, old clip files) and records
-what it freed in data/maintenance.jsonl. It only ever touches files inside data/.
+sleep settings, the app's own memory) into data/health.jsonl.
+Daily: deletes the app's own leftovers (scratch files, rendered copies of old posts) and records what it freed in
+data/maintenance.jsonl. It never touches your library (data/inbox) or anything outside data/.
 The weekly review reads both files.
 """
 from __future__ import annotations
@@ -18,6 +18,8 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+
+from .posts import media_of, platforms_of, problem
 
 log = logging.getLogger("maintenance")
 DAY = 86400
@@ -68,8 +70,24 @@ def sample_health(data_dir: Path) -> dict:
     return h
 
 
+def rendered(data_dir: Path, clip: dict, busy: set) -> list[Path]:
+    """The files the app made for this post. Never the library originals, nor a file another post still needs."""
+    made = {(data_dir / "clips").resolve(), (data_dir / "previews").resolve()}
+    files = {Path(m["file"]) for m in media_of(clip)} | {Path(clip[k]) for k in ("file", "preview") if clip.get(k)}
+    return [f for f in files if f.resolve().parent in made and f.is_file() and str(f) not in busy]
+
+
+def files_in_use(db) -> set:
+    """Files of every post that hasn't gone out yet."""
+    out = set()
+    for c in db.all("SELECT file, preview, media, duration FROM clips WHERE status IN "
+                    "('pending_review','approved','posting','test_pending','test_approved')"):
+        out |= {str(m["file"]) for m in media_of(c)} | {str(c[k]) for k in ("file", "preview") if c.get(k)}
+    return out
+
+
 def cleanup(data_dir: Path, db, cfg: dict, now: float | None = None) -> dict:
-    """Delete the clipper's own leftovers. Never touches anything outside data_dir."""
+    """Delete the app's own leftovers. Never touches anything outside data_dir."""
     now = now or time.time()
     freed, removed = 0, {}
 
@@ -86,13 +104,6 @@ def cleanup(data_dir: Path, db, cfg: dict, now: float | None = None) -> dict:
         except FileNotFoundError:
             pass
 
-    # recordings: normally deleted right after analysis; anything older than 6 h is an orphan from a crash
-    for f in (data_dir / "segments").rglob("*"):
-        if f.is_file() and now - f.stat().st_mtime > 6 * 3600:
-            rm(f, "orphaned recordings")
-    for d in sorted((data_dir / "segments").glob("*"), reverse=True):
-        if d.is_dir() and not any(d.iterdir()) and now - d.stat().st_mtime > DAY:
-            d.rmdir()
     # scratch: caption frames, VOD downloads, test renders
     for sub in ("work", "jobs"):
         for f in (data_dir / sub).rglob("*"):
@@ -101,15 +112,12 @@ def cleanup(data_dir: Path, db, cfg: dict, now: float | None = None) -> dict:
         for d in sorted((data_dir / sub).rglob("*"), key=lambda p: -len(p.parts)):
             if d.is_dir() and not any(d.iterdir()):
                 d.rmdir()
-    # clip videos: binned ones after a few days. Posted ones are handled by delete_posted_videos (hourly), which
-    # waits until every platform has its link: deleting by age broke YouTube/TikTok catch-up (22 Nov 2026).
-    rules = [("('rejected','expired','failed')", cfg.get("binned_clip_days", 3), "binned clip videos")]
-    for statuses, days, why in rules:
-        for c in db.all(f"SELECT id, file, preview FROM clips WHERE status IN {statuses} AND created_at < ?",
-                        (now - days * DAY,)):
-            for k in ("file", "preview"):
-                if c.get(k):
-                    rm(Path(c[k]), why)
+    # rendered copies of binned and failed posts; posted ones are handled hourly by delete_posted_videos
+    busy = files_in_use(db)
+    for c in db.all("SELECT * FROM clips WHERE status IN ('rejected','expired','failed') AND created_at < ?",
+                    (now - cfg.get("binned_clip_days", 7) * DAY,)):
+        for f in rendered(data_dir, c, busy):
+            rm(f, "copies of binned posts")
     try:
         db.q("PRAGMA optimize")
     except Exception:
@@ -120,7 +128,7 @@ def cleanup(data_dir: Path, db, cfg: dict, now: float | None = None) -> dict:
 CATCH_UP_HOURS = 72   # the poster stops catching a clip up on a platform after this (poster.backlog)
 
 
-def posted_done(db, clip: dict, platforms: list[str], x_max: float, now: float) -> bool:
+def posted_done(db, clip: dict, x_max: float, now: float) -> bool:
     """True once a posted clip's video is no longer needed: every platform it's meant for has its link
     (and no post is still waiting for its result), or the catch-up window has closed."""
     rows = db.all("SELECT platform, ok, error FROM posts WHERE clip_id=?", (clip["id"],))
@@ -129,32 +137,24 @@ def posted_done(db, clip: dict, platforms: list[str], x_max: float, now: float) 
     if now - (clip.get("posted_at") or clip.get("created_at") or now) > CATCH_UP_HOURS * 3600:
         return True                                      # too late to catch up anywhere it's missing
     reached = {r["platform"] for r in rows if r["ok"]}
-    needed = [p for p in platforms if not (p == "x" and (clip.get("duration") or 0) > x_max)]
+    needed = [p for p in platforms_of(clip) if not problem(p, media_of(clip), "-", x_max)]
     return all(p in reached for p in needed)
 
 
 def delete_posted_videos(data_dir: Path, db, cfg: dict, now: float | None = None) -> dict:
-    """Delete the video and preview of every clip that has finished posting. The links stay in the database.
-    Runs every hour, so a clip's video is gone within an hour of reaching its last platform."""
+    """Delete the rendered copies of every post that has finished going out. Links stay in the database and
+    library originals stay in the library."""
     now = now or time.time()
-    p = cfg.get("posting", {})
-    platforms = list(p.get("platforms") or ["tiktok", "instagram", "youtube", "x"])
-    x_max = float(p.get("x_max_seconds", 140))
-    freed, n = 0, 0
-    for c in db.all("SELECT id, file, preview, duration, posted_at, created_at FROM clips WHERE status='posted'"):
-        if not any(c.get(k) and Path(c[k]).is_file() for k in ("file", "preview")):
-            continue                                     # already deleted
-        if not posted_done(db, c, platforms, x_max, now):
+    x_max = float(cfg.get("posting", {}).get("x_max_seconds", 140))
+    freed, n, busy = 0, 0, files_in_use(db)
+    for c in db.all("SELECT * FROM clips WHERE status='posted'"):
+        files = rendered(data_dir, c, busy)
+        if not files or not posted_done(db, c, x_max, now):
             continue
-        for k in ("file", "preview"):
-            f = Path(c[k]) if c.get(k) else None
-            try:
-                if f and data_dir.resolve() in f.resolve().parents and f.is_file():
-                    freed += f.stat().st_size
-                    f.unlink()
-                    n += 1
-            except FileNotFoundError:
-                pass
+        for f in files:
+            freed += f.stat().st_size
+            f.unlink()
+            n += 1
     return {"freed_mb": round(freed / 1e6, 1), "files": n}
 
 
@@ -181,7 +181,7 @@ class Maintenance(threading.Thread):
         self.last_cleanup = 0.0
 
     def run(self):
-        self.stop_evt.wait(120)                       # let the clipper settle after a start
+        self.stop_evt.wait(120)                       # let the app settle after a start
         while not self.stop_evt.is_set():
             m = self.cfg.raw.get("maintenance", {})
             d = self.cfg.data_dir

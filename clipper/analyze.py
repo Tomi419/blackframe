@@ -1,13 +1,10 @@
-"""Finds the most clippable moments in a 10-minute segment.
+"""Finds the best moments in a long video of yours.
 
-Pipeline per segment:
-  1. audio loudness curve (screams, hype)          ─┐
-  2. chat velocity + hype-keyword curve (shifted)   ├─► excitement curve ─► top-N peaks
-  3. z-scored against the whole session so far     ─┘
-  4. transcribe a window around each peak (faster-whisper, word timings)
-  5. Claude judges every candidate (transcript + chat + 3 frames) → picks the
-     bangers, trims exact in/out points, writes hook / caption / hashtags.
-     Without an API key a heuristic fallback picks the top peaks.
+Per 10-minute piece:
+  1. loudness + laughter/cheering (Apple's sound classifier) → excitement curve → top peaks
+  2. transcribe a window around each peak (word timings, free, on this Mac)
+  3. Claude judges every candidate (transcript + 2 small frames), trims exact in/out points and writes the
+     headline, caption and hashtags. Without an API key the strongest peaks are used as they are.
 """
 from __future__ import annotations
 
@@ -25,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
+from .posts import caption_for
 from .sounds import sound_curves
 
 log = logging.getLogger("analyze")
@@ -49,29 +47,13 @@ def loudness_curve(audio: np.ndarray) -> np.ndarray:
     return 20 * np.log10(rms + 1e-9)
 
 
-def chat_curves(msgs, seg_start: float, n_bins: int, delay: float, keywords: list[str]):
-    rate, kw = np.zeros(n_bins), np.zeros(n_bins)
-    kws = [k.lower() for k in keywords]
-    for ts, _user, text in msgs:
-        i = int((ts - delay - seg_start) / HOP)
-        if 0 <= i < n_bins:
-            rate[i] += 1
-            t = text.lower()
-            toks = set(re.findall(r"[\w']+|[^\w\s]", t))
-            hits = sum(1 for k in kws if (k in toks if len(k) <= 3 else k in t))
-            hits += min(t.count("?") // 4, 2)          # "?????" spam
-            hits += 1 if len(text) >= 6 and text.isupper() else 0  # ALL CAPS (checked before lowercasing)
-            kw[i] += min(hits, 4)
-    return rate, kw
-
-
 def smooth(x: np.ndarray, seconds: float) -> np.ndarray:
     k = max(1, int(seconds / HOP))
     return np.convolve(x, np.ones(k) / k, mode="same") if len(x) else x
 
 
 class RobustBaseline:
-    """Session-wide median/MAD so a loud streamer doesn't score 'loud' all day."""
+    """Running median/MAD, so a video that is loud throughout doesn't score 'loud' everywhere."""
 
     def __init__(self, maxlen=20000):
         self.vals = deque(maxlen=maxlen)
@@ -184,46 +166,38 @@ def grab_frame_b64(video: Path, t: float) -> str | None:
 
 
 # ───────────────────────── the AI judge ─────────────────────────
-JUDGE_PROMPT = """You are the head editor of a viral streamer-clips page (TikTok, Instagram Reels, YouTube Shorts).
-Streamer: {streamer}. Game: {game}. Stream title: "{title}".
-{campaign}
+JUDGE_PROMPT = """You are the editor of {brand}, which posts short videos to TikTok, Instagram Reels, YouTube Shorts and X.
+{about}
+The owner uploaded a longer video, "{title}", to be cut into standalone shorts.
+What the owner says it is: {notes}
 
-Below are {n} candidate moments from the last 10 minutes of the stream, found by loudness, laughter/scream detection and chat/emoji spikes.
-For each you get: the window (seconds into the chunk), signal strength, a sample of chat, the transcript with
-timestamps, and (if attached) frames from just before and at the peak.
+Below are {n} candidate moments from this part of the video, found by loudness and laughter/cheering detection. For
+each you get: the window (seconds into this part), signal strength, the transcript with timestamps, and (if
+attached) frames from just before and at the peak.
 
-Only moments you'd score {min_score} or more get posted, so only pick those. Pick AT MOST {max_clips} moments that would genuinely go viral as a standalone short. Great clips: a big
-reaction (screaming, rage, laughing fit), a funny line, a chaotic/absurd GTA moment (crash, police chase,
-fail, glitch, wild NPC, or the equivalent in whatever they're doing), a story with a punchline, a W/L moment chat erupts over. The viewer must get it
-with ZERO context, and the first 2 seconds must hook. Skip: menus/loading, dead air, inside jokes,
-moments that need prior context, and ANYTHING with slurs, sexual content, real-world threats, doxxing,
-or content that would get a TikTok account struck.
+Only moments you'd score {min_score} or more get used, so only pick those. Pick AT MOST {max_clips} that work as a
+standalone short for this kind of video: a strong line, a clear tip or answer, a story with a payoff, a funny or
+surprising moment, a big reaction. The viewer must get it with ZERO context, and the first 2 seconds must hook.
+Skip: dead air, set-up talk, moments that need prior context, and anything with slurs, sexual content, real-world
+threats, doxxing, or that would get an account struck.
 
-NAMES: name a person only when the transcript, the title or a description above makes clear they are in that
-moment (someone says their name, or the description lists who is in the video). Never guess who someone is from
-how they look, and don't assume the channel's owner is on screen. If you're not sure who it is, describe them
-("the boys", "his friend") instead. Wrong names break campaign rules and mislead viewers.
+NAMES: name a person only when the transcript, the title or the owner's description makes clear they are in that
+moment. Never guess who someone is from how they look. If you're not sure, describe them instead.
 
 For each pick set exact start/end in seconds (inside its window, {min_len}-{max_len}s long, never mid-word).
-Include the BUILD-UP: by default start {pre_roll}s (35-45s) before the peak so viewers see what led to it;
-only start later if those seconds are clearly dead air. The very first second must already have someone
-talking or something happening (nudge the start a few seconds to the nearest line if it opens on silence):
-viewers swipe in the first 2 seconds. End right after the payoff, ideally on a beat that loops back cleanly. Then add:
-- hook: on-screen title, max 7 words, punchy, can use 1 emoji (e.g. "KAI MEETS THE COPS IN GTA 6 😭")
-- caption: 1-2 short lines, no hashtags. Line 1 says what happens using the words people search (the
-  streamer's name and "GTA 6" when it's GTA 6), curiosity-driven, no false claims. Line 2 is a short, genuine
-  question viewers will want to answer in the comments (e.g. "Would you have taken the deal?"). Never ask for
-  likes, follows, shares or "comment X": the platforms push engagement bait down.
-- hashtags: 3-5 specific hashtags, most important first: the game (#GTA6 for GTA 6), then the streamer, then
-  1-2 about the moment. Never generic ones (#fyp #viral #foryou #clips #trending). A person's hashtag only if
-  you named them under the rule above.
-- yt_title: YouTube Shorts title, ≤ 70 chars, starts with the streamer's name, plain searchable words
-  (include "GTA 6" when it's GTA 6), at most 1 emoji, no hashtags
-- score: 0-100 predicted virality (be harsh; 80+ only for genuinely great moments)
+Include the BUILD-UP the payoff needs: usually start about {pre_roll}s before the peak. The very first second must
+already have someone talking or something happening. End right after the payoff. Then add:
+- hook: on-screen headline, max 7 words, plain and specific
+- caption: 1-2 short lines, no hashtags. Line 1 says what happens in words people would search for, no false
+  claims. Line 2 asks one short, genuine question about this moment, then gives a reason to follow, such as "Follow
+  for more like this". Never ask for likes, shares or tags.
+- hashtags: 3-5 specific hashtags, most important first. Never generic ones (#fyp #viral #foryou #trending).
+- yt_title: YouTube title, at most 70 characters, plain searchable words, no hashtags
+- score: 0-100, how well it would do as a short (be harsh; 80+ only for genuinely great moments)
 - reason: one sentence
 
 Reply with ONLY JSON: {{"clips":[{{"candidate_id":1,"start":0.0,"end":0.0,"score":0,"hook":"","caption":"",
-"hashtags":[],"yt_title":"","reason":"","campaigns":[]}}],"skipped":[{{"candidate_id":2,"why":"a few words"}}]}}
+"hashtags":[],"yt_title":"","reason":""}}],"skipped":[{{"candidate_id":2,"why":"a few words"}}]}}
 List every candidate you did not pick under "skipped", with "why" in at most 6 words. Return {{"clips":[],"skipped":[...]}} if nothing is worth posting.
 """
 
@@ -242,7 +216,7 @@ def _usage_state() -> dict:
         return {}
 
 
-def record_usage(model: str, usage: dict, candidates=()):
+def record_usage(model: str, usage: dict):
     """Running totals per day (data/llm_usage.json): calls, tokens and dollars, overall and per model."""
     if not USAGE_FILE:
         return
@@ -276,30 +250,11 @@ def spent_today() -> float:
     return float(_usage_state().get(_dt.date.today().isoformat(), {}).get("usd", 0.0))
 
 
-def log_judged(candidates, picks):
-    """One line per judged segment: the strongest signals and the scores Claude gave."""
-    if not USAGE_FILE or not candidates:
-        return
-    row = {"t": round(time.time()), "n": len(candidates),
-           "excite": round(max(c.get("excite", 0) for c in candidates), 2),
-           "audio_z": round(max(c.get("audio_z", 0) for c in candidates), 2),
-           "chat": round(max(c.get("chat_mult", 0) for c in candidates), 2),
-           "laugh": round(max(c.get("laugh", 0) for c in candidates), 2),
-           "scores": [p.get("score", 0) for p in (picks or [])]}
-    try:
-        with open(USAGE_FILE.with_name("judge_log.jsonl"), "a") as f:
-            f.write(json.dumps(row) + "\n")
-    except Exception:
-        pass
-
-
 def judge_with_claude(api_key, model, ctx, candidates, use_frames, video: Path, version="2023-06-01", _try=1):
-    content = [{"type": "text", "text": JUDGE_PROMPT.format(n=len(candidates), **{"campaign": "", "min_score": 70, **ctx})}]
+    content = [{"type": "text", "text": JUDGE_PROMPT.format(n=len(candidates), **{"brand": "Blackframe", "about": "", "notes": "(nothing given)", "min_score": 70, **ctx})}]
     for c in candidates:
         block = (f"\n=== CANDIDATE {c['id']} | window {c['win_s']:.1f}-{c['win_e']:.1f}s | peak {c['peak']:.1f}s"
-                 f" | loudness z={c['audio_z']:.1f} | chat x{c['chat_mult']:.1f} vs normal"
-                 f" | laughter/scream {c.get('laugh', 0):.0%} | gunfire/explosion {c.get('action', 0):.0%} ===\n"
-                 f"CHAT: {' | '.join(c['chat_sample'][:20]) or '(no chat data)'}\n"
+                 f" | loudness z={c['audio_z']:.1f} | laughter/cheering {c.get('laugh', 0):.0%} ===\n"
                  f"TRANSCRIPT:\n" + ("\n".join(words_to_lines(c["words"])) or "(no speech)"))
         content.append({"type": "text", "text": block})
         if use_frames:
@@ -315,7 +270,7 @@ def judge_with_claude(api_key, model, ctx, candidates, use_frames, video: Path, 
                       timeout=180)
     r.raise_for_status()
     body = r.json()
-    record_usage(model, body.get("usage") or {}, candidates)
+    record_usage(model, body.get("usage") or {})
     text = "".join(b.get("text", "") for b in body["content"] if b["type"] == "text")
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
@@ -332,10 +287,7 @@ def judge_with_claude(api_key, model, ctx, candidates, use_frames, video: Path, 
     clips = data.get("clips", [])
     log.info("Claude judge: %d candidates, picked %s, skipped %s", len(candidates),
              [(c.get("candidate_id"), c.get("score")) for c in clips],
-             [(x.get("candidate_id"), str(x.get("why", ""))[:60]) for x in data.get("skipped", [])],
-             extra={"event": "judged", "model": model, "candidates": len(candidates), "picked": len(clips),
-                    "input_tokens": (body.get("usage") or {}).get("input_tokens"),
-                    "output_tokens": (body.get("usage") or {}).get("output_tokens")})
+             [(x.get("candidate_id"), str(x.get("why", ""))[:60]) for x in data.get("skipped", [])])
     return clips
 
 
@@ -347,52 +299,38 @@ class SegmentAnalyzer:
 
     def __init__(self, cfg):
         self.cfg = cfg
-        self.api_key = cfg.env("ANTHROPIC_API_KEY")
-        self.audio_base, self.chat_base, self.kw_base = RobustBaseline(), RobustBaseline(), RobustBaseline()
+        self.notify = None
 
-    def analyze(self, video: Path, seg_start: float, chat_msgs: list, ctx: dict) -> list[dict]:
+    @property
+    def api_key(self):
+        return self.cfg.env("ANTHROPIC_API_KEY")
+
+    def analyze(self, video: Path, ctx: dict) -> list[dict]:
         a = self.a
         audio = load_audio(video)
         loud = loudness_curve(audio)
         n = len(loud)
         if n < 60:
             return []
-        rate, kw = chat_curves(chat_msgs, seg_start, n, a["chat_reaction_delay_s"], a["hype_keywords"])
-        have_chat = rate.sum() > 20
-        za = self.audio_base.z(smooth(loud, 2.0))
-        zc = self.chat_base.z(smooth(rate, 4.0)) if have_chat else np.zeros(n)
-        zk = self.kw_base.z(smooth(kw, 4.0)) if have_chat else np.zeros(n)
-        react, action = (sound_curves(video, n, HOP) if a.get("sound_classifier", True)
-                         else (np.zeros(n), np.zeros(n)))
-        have_sounds = react.max() > 0 or action.max() > 0
-        # laughter/screams count fully, GTA gunfire/explosions count half; scale 0..1 → ~0..6 like a z-score
-        zl = smooth(np.maximum(react, 0.5 * action), 2.0) * 6.0
+        za = RobustBaseline().z(smooth(loud, 2.0))
+        react, _ = sound_curves(video, n, HOP) if a.get("sound_classifier", True) else (np.zeros(n), np.zeros(n))
         w = a["weights"]
         parts = [(w["audio"], za)]
-        if have_chat:
-            parts += [(w["chat"], zc), (w["keywords"], zk)]
-        if have_sounds:
-            parts += [(w.get("laughter", 0.3), zl)]
-        total = sum(wt for wt, _ in parts)
-        curve = smooth(sum(wt * x for wt, x in parts) / total, 3.0)
-        peaks = pick_peaks(curve, a["candidates_per_segment"], a["min_separation_s"])
+        if react.max() > 0:
+            parts.append((w["laughter"], smooth(react, 2.0) * 6.0))      # 0..1 → ~0..6, like a z-score
+        curve = smooth(sum(wt * x for wt, x in parts) / sum(wt for wt, _ in parts), 3.0)
         dur = n * HOP
-        chat_mean = rate.mean() + 1e-6
         candidates = []
-        for k, i in enumerate(peaks, 1):
+        for k, i in enumerate(pick_peaks(curve, a["candidates_per_segment"], a["min_separation_s"]), 1):
             p = i * HOP
-            ws, we = max(0.0, p - a.get("pre_roll_s", 40) - 8), min(dur, p + 22)
+            ws, we = max(0.0, p - a["pre_roll_s"] - 8), min(dur, p + max(22, a["max_clip_seconds"] - a["pre_roll_s"]))
             words = transcribe(audio[int(ws * SR): int(we * SR)], ws, a)
-            lo, hi = seg_start + ws + a["chat_reaction_delay_s"], seg_start + we + a["chat_reaction_delay_s"]
-            sample = [t for ts, _u, t in chat_msgs if lo <= ts <= hi][:60]
             j0, j1 = max(0, i - 6), min(n, i + 6)
             candidates.append({"id": k, "peak": p, "win_s": ws, "win_e": we, "words": words,
-                               "audio_z": float(za[j0:j1].max()),
-                               "chat_mult": float(rate[j0:j1].mean() / chat_mean) if have_chat else 0.0,
-                               "laugh": float(react[j0:j1].max()), "action": float(action[j0:j1].max()),
-                               "excite": float(curve[i]), "chat_sample": sample})
+                               "audio_z": float(za[j0:j1].max()), "laugh": float(react[j0:j1].max()),
+                               "excite": float(curve[i])})
         if not candidates:
-            log.info("%s: no candidate moments (flat audio%s)", video.name, ", no chat" if not have_chat else "")
+            log.info("%s: no candidate moments (flat audio)", video.name)
             return []
 
         picks = self._judge(candidates, ctx, video)
@@ -418,17 +356,16 @@ class SegmentAnalyzer:
         budget = float(llm.get("daily_budget_usd", 1.0))
         if self.api_key and llm["enabled"]:
             jctx = {**ctx, "max_clips": a["max_clips_per_segment"], "min_len": a["min_clip_seconds"],
-                    "max_len": a["max_clip_seconds"], "pre_roll": a.get("pre_roll_s", 40),
+                    "max_len": a["max_clip_seconds"], "pre_roll": a["pre_roll_s"],
                     "min_score": llm["min_score"]}
             ver = llm.get("anthropic_version", "2023-06-01")
             try:
                 if spent_today() >= budget * float(llm.get("hard_stop_multiple", 2.0)):
                     self._over_budget(budget)
                     return None                    # no AI left today: better no clip than an unjudged one
-                # 1) the cheap model screens all of this chunk's moments
+                # 1) the cheap model screens all of this piece's moments
                 picks = judge_with_claude(self.api_key, llm["model"], jctx, candidates, llm["use_frames"],
                                           video, ver)
-                log_judged(candidates, picks)
                 # 2) the stronger model re-checks only what passed, and writes those captions
                 final = llm.get("final_model") or ""
                 margin = int(llm.get("screen_margin", 4))
@@ -485,13 +422,132 @@ class SegmentAnalyzer:
     def _heuristic(self, candidates, ctx):
         strong = [c for c in candidates if c["excite"] >= 1.5]   # only clearly-above-normal peaks
         top = sorted(strong, key=lambda c: -c["excite"])[: self.a["max_clips_per_segment"]]
-        name = ctx["streamer"].upper()
-        gta = "GTA" in ctx.get("game", "GTA 6")
-        pre = self.a.get("pre_roll_s", 40)
-        return [{"candidate_id": c["id"], "start": c["peak"] - pre, "end": c["peak"] + 12,
-                 "score": float(min(99, 55 + 8 * c["excite"])),
-                 "hook": f"{name} LOST IT{' IN GTA 6' if gta else ''} 😭",
-                 "caption": f"{ctx['streamer']}{' in GTA 6' if gta else ''} is a different breed 💀",
-                 "hashtags": [], "yt_title": f"{ctx['streamer']}{' GTA 6' if gta else ''} moment 😭",
-                 "reason": f"loudness z={c['audio_z']:.1f}, chat x{c['chat_mult']:.1f}, "
-                           f"laughter {c.get('laugh', 0):.0%}"} for c in top]
+        return [{"candidate_id": c["id"], "start": c["peak"] - self.a["pre_roll_s"], "end": c["peak"] + 12,
+                 "score": float(min(99, 55 + 8 * c["excite"])), "hook": "", "caption": ctx.get("title", ""),
+                 "hashtags": [], "yt_title": ctx.get("title", "")[:95],
+                 "reason": "One of the loudest moments (picked without Claude)"} for c in top]
+
+
+# ───────────────────────── captions for a post ─────────────────────────
+# Shared with the AI video tab. Platforms hold back posts that trick people into engaging, so the ask is a real
+# question about this post plus an honest reason to follow, once each.
+ASK_RULES = """End with a last line, on its own line, that does two things in under 110 characters:
+1. One question about this post that takes a few words to answer and that people will disagree on, such as who should
+   fight next, who really won, or what happens after the last shot. Never one that could sit under any video.
+2. A reason to follow, saying what the account keeps making, such as "Follow for the next fight".
+If the notes already hold a question or a follow line, keep the owner's instead of adding another. Never promise a
+sequel, a date, or that a commenter's idea will be made unless the notes say so. Never ask for likes, shares or tags,
+never ask people to comment a set word or emoji, and never hold something back until people follow."""
+
+
+CAPTION_PROMPT = """You write social media posts for {brand}, which posts to TikTok, Instagram, YouTube and X.
+{about}
+
+What the owner says this post is about: {notes}
+What's said in the video: {transcript}
+{pictures}
+
+Write the way the owner wrote the notes: plain and specific, no claims beyond the notes, the transcript and what is
+clearly visible. Never guess who a person is from how they look.
+
+{ask}
+YouTube says "Subscribe" where the others say "Follow". X ranks down posts that fish for replies, so its version keeps
+the hook and the reason to follow and leaves the question out.
+
+Reply with JSON only:
+{{"caption": "one or two short lines, then the last line, under 260 characters, no hashtags",
+  "youtube": "the same caption for YouTube",
+  "x": "the caption for X, under 200 characters, no hashtags",
+  "end_question": "the caption's question in at most 6 words, shown on the video's last seconds",
+  "end_follow": "the reason to follow in at most 6 words, such as Follow for the next fight",
+  "hashtags": ["3 to 5 specific tags, most important first, no #fyp or #viral"],
+  "title": "a YouTube title, under 70 characters, no hashtags",
+  "headline": "a headline to show on the video, at most 7 words"}}"""
+
+
+def _image_b64(path: Path) -> str:
+    import io
+    from PIL import Image
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        im.thumbnail((640, 640))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=80)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def claude_key(cfg) -> str:
+    """The API key, or a readable reason why Claude can't be asked right now."""
+    llm, key = cfg["analysis"]["llm"], cfg.env("ANTHROPIC_API_KEY")
+    if not key or not llm.get("enabled", True):
+        raise ValueError("Claude is switched off or has no API key (Settings)")
+    if spent_today() >= float(llm["daily_budget_usd"]) * float(llm.get("hard_stop_multiple", 2.0)):
+        raise ValueError("Today's AI budget is used up. It resets at midnight, or raise it in Settings.")
+    return key
+
+
+def ask_claude(cfg, content, max_tokens: int = 2000) -> dict:
+    """One Haiku call that answers in JSON, inside the daily AI budget. `content`: the prompt, or message blocks."""
+    llm, key = cfg["analysis"]["llm"], claude_key(cfg)
+    r = requests.post("https://api.anthropic.com/v1/messages",
+                      headers={"x-api-key": key, "anthropic-version": llm.get("anthropic_version", "2023-06-01"),
+                               "content-type": "application/json"},
+                      json={"model": llm["model"], "max_tokens": max_tokens,
+                            "messages": [{"role": "user", "content": content}]}, timeout=120)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Claude {r.status_code}: {r.text[:200]}")
+    body = r.json()
+    record_usage(llm["model"], body.get("usage") or {})
+    m = re.search(r"\{.*\}", "".join(b.get("text", "") for b in body["content"] if b["type"] == "text"), re.S)
+    try:
+        d = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        d = {}
+    if not d:
+        raise RuntimeError("Claude's reply couldn't be read. Try again.")
+    return d
+
+
+def write_caption(cfg, media: list[dict], notes: str) -> dict:
+    """Caption, hashtags, title and headline for a post, from its media and the owner's notes (one Haiku call)."""
+    claude_key(cfg)                           # before the slow part, listening to the video
+    if not media and not notes.strip():
+        raise ValueError("Add media, or a few words about the post, first")
+    transcript, shots = "", []
+    for m in media[:3]:
+        f = Path(m["file"])
+        if m["kind"] == "image":
+            shots.append(_image_b64(f))
+            continue
+        shots += [b for b in (grab_frame_b64(f, m["duration"] * k) for k in (0.15, 0.6)) if b]
+        try:                                  # the first 3 minutes are plenty for a caption
+            transcript += " ".join(w["w"] for w in transcribe(load_audio(f)[: SR * 180], 0.0, cfg["analysis"]))
+        except Exception as e:                # silent video, or speech-to-text isn't installed
+            log.info("no transcript for %s: %s", f.name, e)
+    prompt = CAPTION_PROMPT.format(**brand_ctx(cfg), ask=ASK_RULES, notes=notes.strip()[:1500] or "(nothing given)",
+                                   transcript=transcript[:3000] or "(no speech)",
+                                   pictures="Pictures from the post are attached." if shots else "")
+    content = [{"type": "text", "text": prompt}] + [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in shots]
+    d = ask_claude(cfg, content)
+    if not d.get("caption"):
+        raise RuntimeError("Claude's reply couldn't be read. Try again.")
+    tags = [str(t) for t in d.get("hashtags") or []][:6]
+    return {"caption": str(d["caption"])[:400], "hashtags": tags, "captions": own_captions(d, tags),
+            "ending": {k: str(d.get(f"end_{k}") or "").strip()[:60] for k in ("question", "follow")},
+            "title": str(d.get("title") or "")[:95], "headline": str(d.get("headline") or "")[:80]}
+
+
+def own_captions(d: dict, tags: list[str]) -> dict:
+    """The YouTube and X captions from Claude's reply. A platform's own caption is posted as it is, so it needs its tags."""
+    out = {}
+    for plat in ("youtube", "x"):
+        if text := str(d.get(plat) or "").strip()[:400]:
+            out[plat] = caption_for(plat, {"caption": text, "hashtags": tags})
+    return out
+
+
+def brand_ctx(cfg) -> dict:
+    b = cfg.raw.get("brand") or {}
+    about = (b.get("about") or "").strip()
+    return {"brand": b.get("name") or "Blackframe", "about": f"About it: {about}" if about else ""}
